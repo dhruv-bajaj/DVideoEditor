@@ -17,7 +17,7 @@ public partial class Editor
     {
         public Clip Clip { get; } = clip;
         public FrameworkElement? View;
-        public MediaElement? Player => View as MediaElement;
+        public MediaElement? Player;
         public bool Opening, Buffering, Failed;
         public bool Active;
     }
@@ -72,7 +72,7 @@ public partial class Editor
             }
             layer.Active = true;
             if (layer.View == null) continue;
-            layer.View.Opacity = visible ? 1 : 0;
+            layer.View.Opacity = visible ? c.Box?.Opacity??1 : 0;
             if (layer.Player is MediaElement player && !layer.Failed)
                 player.IsMuted = !audible;
         }
@@ -82,6 +82,8 @@ public partial class Editor
             ReleaseLayer(pair.Value);
         }
         SyncPreview(force || !playing);
+        Handles.Visibility=playing?Visibility.Hidden:Visibility.Visible;
+        if(!playing)UpdateCanvasTools();
     }
 
     void ReleaseLayer(PreviewLayer layer)
@@ -94,15 +96,17 @@ public partial class Editor
     void OpenLayer(PreviewLayer layer)
     {
         var c = layer.Clip;
-        if (c.Missing || !File.Exists(c.FilePath))
+        var box=c.Bounds(projectWidth,projectHeight);
+        if (c.SourceFile && (c.Missing || !File.Exists(c.FilePath)))
         {
             layer.Failed = true;
             Status.Text = $"Missing file • Relink {c.Name} in Media";
             return;
         }
-        if (c.Kind == "Image")
+        if(c.Graphic)layer.View=Composition.Layout(c,box);
+        else if (c.Kind == "Image")
         {
-            layer.View = new Image { Source = PreviewStill(c), Stretch = Stretch.Uniform };
+            layer.View = Composition.Layout(c,box,new Image { Source = PreviewStill(c), Stretch = Stretch.Fill });
         }
         else
         {
@@ -112,12 +116,15 @@ public partial class Editor
                 ScrubbingEnabled = true, Stretch = Stretch.Uniform, Volume = 1, IsMuted = true
             };
             layer.Opening = true;
-            layer.View = player;
+            layer.Player = player;
+            layer.View = Composition.Layout(c,box,player);
             player.MediaOpened += (_, _) =>
             {
                 if (!layer.Active) return;
                 layer.Opening = false;
                 player.SpeedRatio = c.Speed;
+                Composition.Position(layer.View,box);
+                if (tracks.Find(t=>t.Id==c.Track)?.Hidden==true)layer.View.Opacity=0;
                 SyncPreview(true);
             };
             player.BufferingStarted += (_, _) =>
@@ -189,9 +196,12 @@ public partial class Editor
 
     void Pause()
     {
+        bool wasPlaying=playing;
         playing = false;
         FreezePlayers();
         PlayButton.Content = "▶";
+        Handles.Visibility=Visibility.Visible;
+        if(wasPlaying && IsLoaded)UpdateCanvasTools();
     }
 
     void StartPlayback()

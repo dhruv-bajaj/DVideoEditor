@@ -12,7 +12,12 @@ public partial class Editor
     static double Frame(double t)=>Math.Round(t*30,MidpointRounding.AwayFromZero)/30;
     double Duration=>clips.Select(c=>c.Until).DefaultIfEmpty().Max();
     TrackInfo TrackBy(int id)=>tracks.First(t=>t.Id==id);
-    static bool Compatible(Clip c,int id)=>c.Kind=="Audio"?id<0:id>=0;
+    bool Compatible(Clip c,int id){
+        if(c.Kind=="Audio")return id<0;
+        if(id<0)return false;
+        if(c.Kind=="Caption")return id>0 && !clips.Any(x=>x.Track==id && x.Kind!="Caption");
+        return !clips.Any(x=>x.Track==id && x.Kind=="Caption");
+    }
     bool Locked(Clip c)=>TrackBy(c.Track).Locked;
     static bool Valid(IEnumerable<Clip> sequence){
         foreach(var group in sequence.GroupBy(c=>c.Track)){
@@ -102,6 +107,7 @@ public partial class Editor
     }
     static string Sec(double s)=>s.ToString("0.######",CultureInfo.InvariantCulture);
     void UpdateInspector(){
+        UpdateTitles();
         var c=Current;
         Caption.Text=selection.Count>1?$"{selection.Count} clips selected":c?.Name??"Preview";
         Place.Text=c==null?"":Sec(c.At);
@@ -127,7 +133,7 @@ public partial class Editor
             double start=Parse(InBox,c.Start),end=Parse(OutBox,c.End);
             if(Span.Text!=Sec(c.Length))end=start+Parse(Span,c.Length)*speed;
             Replace(c with{At=Parse(Place,c.At),Start=start,End=end,Speed=speed,
-                Duration=c.Kind is "Image" or "Background"?Math.Max(c.Duration,end):c.Duration});
+                Duration=c.Graphic || c.Kind is "Image" or "Background"?Math.Max(c.Duration,end):c.Duration});
         }catch(FormatException){Status.Text="Enter positive seconds or mm:ss.fff";}
     }
     void Swap(int direction){

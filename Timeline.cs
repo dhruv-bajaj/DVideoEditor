@@ -91,7 +91,9 @@ public partial class Editor
                 Viewport=new Rect(0,0,93,52),Stretch=Stretch.UniformToFill};
             bool active=selection.Contains(i);
             var accent=ColorOf(active?"#9CEFD5":c.Track<0?"#449B95":"#678799");
-            string label=$"{(c.Muted?"Muted · ":"")}{c.Speed:0.#}×   {c.Length:0.##}s   {c.Name}";
+            string label=c.Graphic?$"{c.Name}   {c.Length:0.##}s":$"{(c.Muted?"Muted · ":"")}{c.Speed:0.#}×   {c.Length:0.##}s   {c.Name}";
+            string tint=c.Kind switch{
+                "Background"=>background,"Caption"=>"#32605F","Shape"=>"#774A39","Text"=>"#554782",_=>"#254558"};
             if(width>32)strip.Children.Add(new TextBlock{Text=label,TextTrimming=TextTrimming.CharacterEllipsis,
                 Background=ColorOf("#C00B1721"),Foreground=Brushes.White,FontSize=11,
                 Padding=new(4,1,4,1),VerticalAlignment=VerticalAlignment.Bottom,Margin=new(7,0,7,2)});
@@ -100,7 +102,7 @@ public partial class Editor
                     strip.Children.Add(new Border{Width=7,HorizontalAlignment=side,Background=accent,
                         Child=new Border{Width=2,Height=15,Background=ColorOf("#1C333B")}});
             Put(new Border{Width=Math.Max(1,width),Height=Row-4,CornerRadius=new(5),BorderBrush=accent,BorderThickness=new(active?2:1),
-                Opacity=rows[r].Hidden?.5:1,Background=ColorOf(c.Missing?"#883344":c.Kind=="Background"?background:"#254558"),
+                Opacity=rows[r].Hidden?.5:1,Background=ColorOf(c.Missing?"#883344":tint),
                 Child=strip,ToolTip=label+"   "+Clock(c.At)+" – "+Clock(c.Until)},start,Ruler+r*Row+2);
         }
         Put(ghost,ghostX,ghostY);
@@ -194,7 +196,7 @@ public partial class Editor
             pending=c with{At=t,Start=Math.Max(0,c.Start+(t-c.At)*c.Speed)};
         }else if(mode==ActionMode.End){
             double end=c.Start+(Magnet(c.Until+delta)-c.At)*c.Speed;
-            if(c.Kind is "Image" or "Background")c=c with{Duration=Math.Max(c.Duration,end)};
+            if(c.Graphic || c.Kind is "Image" or "Background")c=c with{Duration=Math.Max(c.Duration,end)};
             pending=c with{End=Math.Min(c.Duration,Math.Max(c.Start+c.Speed/30,end))};
         }else pending=c with{At=Math.Max(0,Magnet(c.At+delta,c.Length)),Track=track};
         ghostX=X(pending.At);

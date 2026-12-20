@@ -21,6 +21,12 @@ public record TrackInfo(int Id,string Name,bool Locked=false,bool Hidden=false,b
 
 public record Clip(string FilePath, double Duration, bool Audio, double Start, double End)
 {
+    public TransformSpec? Box {get;init;}
+    public ArtSpec? Art {get;init;}
+    public bool StyleOverride {get;init;}
+    [JsonIgnore] public bool Graphic=>Kind is "Text" or "Shape" or "Caption";
+    [JsonIgnore] public bool SourceFile=>Kind is "Video" or "Audio" or "Image";
+    public TransformSpec Bounds(int width,int height)=>Box??new(0,0,width,height);
     [JsonIgnore] public BitmapImage? Poster {get; init;}
     public string Kind {get; init;}="Video";
     public string Id {get; init;}=Guid.NewGuid().ToString("N");
@@ -59,8 +65,8 @@ public partial class Editor : Window
             return;
         }
         var app=new Application();
-        var window=new Editor(args.Length>0 && args[0] is "--preview-test" or "--r2-test");
-        if(args.Length==2 && args[0]=="--r2-test")window.Loaded+=async (_,_)=>await window.TestR2(args[1]);
+        var window=new Editor(args.Length>0 && args[0] is "--preview-test" or "--r2-test" or "--r3-test");
+        if(args.Length==2 && args[0] is "--r2-test" or "--r3-test")window.Loaded+=async (_,_)=>await window.TestR3(args[1]);
         if(args.Length==2 && args[0]=="--preview-test"){
             window.Loaded+=async (_,_)=>{
                 await window.LoadVideos([args[1]]);
@@ -80,6 +86,9 @@ public partial class Editor : Window
     {
         testing=smoke;
         InitializeComponent();
+        SetupCanvasTools();
+        SetupTitles();
+        SetupComposition();
         SetupPlayback();
         SetupTimeline();
         SetupLibrary();
@@ -132,6 +141,7 @@ public partial class Editor : Window
         if(e.Key==Key.Escape && exporting!=null){exporting.Cancel();return;}
         if(e.Key==Key.Escape && importing!=null){importing.Cancel();return;}
         if(!Workspace.IsEnabled || Lane.IsMouseCaptured || Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase)return;
+        if(CanvasKey(e)){e.Handled=true;return;}
         if(Keyboard.Modifiers.HasFlag(ModifierKeys.Control)){
             switch(e.Key){
                 case Key.Z when Keyboard.Modifiers.HasFlag(ModifierKeys.Shift):case Key.Y: Redo(this,e);break;

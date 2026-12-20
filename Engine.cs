@@ -90,8 +90,10 @@ static class Engine
     static string Seconds(double time)=>time.ToString("F9",CultureInfo.InvariantCulture);
 
     public static async Task Render(Clip[] clips,string destination,int width=1920,int height=1080,
-        string background="#141521",string quality="Medium",CancellationToken token=default)
+        string background="#141521",string quality="Medium",CancellationToken token=default,int projectWidth=0,int projectHeight=0)
     {
+        if(projectWidth==0)projectWidth=width;
+        if(projectHeight==0)projectHeight=height;
         token.ThrowIfCancellationRequested();
         if(clips.Length==0)throw new InvalidDataException("Add a scene before exporting.");
         if(width<=0 || height<=0 || width%2!=0 || height%2!=0)
@@ -109,9 +111,9 @@ static class Engine
         };
         destination=Path.GetFullPath(destination);
         foreach(var clip in clips){
-            if(clip.Kind!="Background" && (clip.Missing || !File.Exists(clip.FilePath)))
+            if(clip.SourceFile && (clip.Missing || !File.Exists(clip.FilePath)))
                 throw new FileNotFoundException("Relink missing media before exporting: "+clip.FilePath);
-            if(clip.Kind!="Background" && destination.Equals(Path.GetFullPath(clip.FilePath),StringComparison.OrdinalIgnoreCase))
+            if(clip.SourceFile && destination.Equals(Path.GetFullPath(clip.FilePath),StringComparison.OrdinalIgnoreCase))
                 throw new IOException("Export to a new file instead of an original source.");
             if(!double.IsFinite(clip.At+clip.Length) || clip.At<0 || clip.Length<=0 || clip.Start<0 ||
                clip.Speed is not (.5 or 1 or 1.5 or 2))
@@ -128,6 +130,14 @@ static class Engine
         string output=Path.Combine(Path.GetDirectoryName(destination)!,Guid.NewGuid()+extension);
         Directory.CreateDirectory(folder);
         try{
+            var images=new System.Collections.Generic.Dictionary<Clip,string>();
+            foreach(var c in clips.Where(c=>c.Graphic && !c.Hidden)){
+                token.ThrowIfCancellationRequested();
+                var png=Path.Combine(folder,Guid.NewGuid()+".png");
+                Composition.Rasterize(c,projectWidth,projectHeight,png);
+                images[c]=png;
+                await Task.Yield();
+            }
             var manifest=new System.Collections.Generic.List<string>();
             for(int part=0;part<cuts.Length-1;part++){
                 token.ThrowIfCancellationRequested();
@@ -145,18 +155,26 @@ static class Engine
                 foreach(var span in spans){
                     if(span.start>frame || span.stop<=frame)continue;
                     var c=span.clip;
-                    bool draw=!c.Hidden && c.Kind is "Image" or "Video";
+                    bool draw=!c.Hidden && (c.Graphic || c.Kind is "Image" or "Video");
                     bool sound=!c.Muted && !c.TrackMuted && (c.Kind=="Audio" || (c.Kind=="Video" && c.Audio));
                     if(!draw && !sound)continue;
-                    if(c.Kind!="Image"){
+                    if(!c.Graphic && c.Kind!="Image"){
                         double offset=c.Start+(frame-span.start)/30d*c.Speed;
                         args.AddRange(["-ss",Seconds(offset),"-t",Seconds(Math.Max(0.000001,c.End-offset))]);
                     }
-                    args.AddRange(["-threads","2","-i",Path.GetFullPath(c.FilePath)]);
+                    args.AddRange(["-threads","2","-i",c.Graphic?images[c]:Path.GetFullPath(c.FilePath)]);
                     if(draw){
-                        filters.Add($"[{index}:V:0]settb=AVTB,setpts=(PTS-STARTPTS)/{Seconds(c.Speed)},"+
-                            $"scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1[fg{index}]");
-                        filters.Add($"{visual}[fg{index}]overlay=(W-w)/2:(H-h)/2:eof_action=repeat[v{index}]");
+                        var b=c.Graphic?new TransformSpec(0,0,projectWidth,projectHeight):c.Bounds(projectWidth,projectHeight);
+                        double sx=(double)width/projectWidth,sy=(double)height/projectHeight;
+                        int w=Math.Max(2,(int)Math.Round(b.W*sx)),h=Math.Max(2,(int)Math.Round(b.H*sy));
+                        string fit=b.Cover?"increase":"decrease";
+                        string bound=b.Cover?$"crop={w}:{h}":$"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=black@0";
+                        string angle=Seconds(b.Rotation*Math.PI/180);
+                        string rotation=Math.Abs(b.Rotation)<.0001?"":$",rotate={angle}:ow=rotw({angle}):oh=roth({angle}):c=none";
+                        string crop=b.CropW==1 && b.CropH==1?"":$"crop=iw*{Seconds(b.CropW)}:ih*{Seconds(b.CropH)}:iw*{Seconds(b.CropX)}:ih*{Seconds(b.CropY)},";
+                        filters.Add($"[{index}:V:0]settb=AVTB,setpts=(PTS-STARTPTS)/{Seconds(c.Speed)},format=rgba,{crop}"+
+                            $"scale={w}:{h}:force_original_aspect_ratio={fit}:reset_sar=1,format=rgba,{bound},colorchannelmixer=aa={Seconds(b.Opacity)}{rotation}[fg{index}]");
+                        filters.Add($"{visual}[fg{index}]overlay={Seconds((b.X+b.W/2)*sx)}-w/2:{Seconds((b.Y+b.H/2)*sy)}-h/2:eof_action=repeat[v{index}]");
                         visual=$"[v{index}]";
                     }
                     if(sound){

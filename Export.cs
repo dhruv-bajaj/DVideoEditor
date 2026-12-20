@@ -19,7 +19,7 @@ public partial class Editor
     {
         if(exporting!=null)return;
         if(clips.Count==0){Status.Text="Add a clip before exporting.";return;}
-        var offline=clips.FirstOrDefault(c=>c.Kind!="Background" && (c.Missing || !File.Exists(c.FilePath)));
+        var offline=clips.FirstOrDefault(c=>c.SourceFile && (c.Missing || !File.Exists(c.FilePath)));
         if(offline!=null){
             MessageBox.Show(this,$"Select {offline.Name} in the media library and choose Relink before exporting.","Missing media");
             return;
@@ -95,7 +95,7 @@ public partial class Editor
             try{
                 progress.Show();
                 Status.Text=$"Exporting {label} at {width} × {height} • {preset}";
-                await Engine.Render(snapshot,save.FileName,width,height,background,preset,cancel.Token);
+                await Engine.Render(snapshot,save.FileName,width,height,background,preset,cancel.Token,projectWidth,projectHeight);
                 Status.Text="Exported "+save.FileName;
             }catch(OperationCanceledException) when(cancel.IsCancellationRequested){
                 Status.Text="Export canceled.";

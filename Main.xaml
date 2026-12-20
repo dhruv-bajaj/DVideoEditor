@@ -38,9 +38,9 @@
    </DockPanel>
   </Border>
   <Grid>
-   <Grid.RowDefinitions><RowDefinition MinHeight="245"/><RowDefinition Height="4"/><RowDefinition x:Name="TimelineRow" Height="285" MinHeight="185"/></Grid.RowDefinitions>
+   <Grid.RowDefinitions><RowDefinition MinHeight="245"/><RowDefinition Height="4"/><RowDefinition x:Name="TimelineRow" Height="0.55*" MinHeight="185"/></Grid.RowDefinitions>
    <Grid>
-    <Grid.ColumnDefinitions><ColumnDefinition x:Name="MediaColumn" Width="254" MinWidth="208" MaxWidth="420"/><ColumnDefinition Width="4"/><ColumnDefinition MinWidth="380"/><ColumnDefinition Width="4"/><ColumnDefinition x:Name="InspectorColumn" Width="206" MinWidth="172" MaxWidth="310"/></Grid.ColumnDefinitions>
+    <Grid.ColumnDefinitions><ColumnDefinition x:Name="MediaColumn" Width="254" MinWidth="208" MaxWidth="420"/><ColumnDefinition Width="4"/><ColumnDefinition MinWidth="380"/><ColumnDefinition Width="4"/><ColumnDefinition x:Name="InspectorColumn" Width="235" MinWidth="172" MaxWidth="310"/></Grid.ColumnDefinitions>
     <Border x:Name="MediaPanel" Background="#192C37" Padding="11">
      <DockPanel>
       <DockPanel DockPanel.Dock="Top"><Button x:Name="Compact" Content="List" Click="ToggleList" DockPanel.Dock="Right" Padding="6,3" FontSize="11" ToolTip="Toggle thumbnails"/><TextBlock Text="Media library" Style="{StaticResource Section}"/></DockPanel>
@@ -90,14 +90,38 @@
       <Button Content="−1f" Click="PreviousFrame"/><Button x:Name="PlayButton" Content="▶" Click="Play" ToolTip="Play or pause (Space)" Style="{StaticResource Primary}" FontSize="17" Padding="15,6" Margin="12,1"/>
       <Button Content="+1f" Click="NextFrame"/><Button Content="⛶" Click="Fullscreen" ToolTip="Fullscreen (F11)"/><TextBlock x:Name="Total" VerticalAlignment="Center" Text="0:00.0" Foreground="{StaticResource Muted}" FontFamily="Consolas"/>
      </StackPanel>
-     <Viewbox Stretch="Uniform"><Grid x:Name="Stage" Width="1280" Height="720" Background="#091218" ClipToBounds="True">
-      <TextBlock x:Name="Welcome" Text="Import media to start editing" Foreground="#B8CBD4" FontSize="32" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-     </Grid></Viewbox>
+     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,5">
+      <Button Content="Text" Click="TextClick" ToolTip="Add a title or body text"/>
+      <Button Content="Shape" Click="ShapeClick"/>
+      <Button Content="Captions" Click="CaptionsClick"/>
+      <ComboBox x:Name="CanvasScale" HorizontalAlignment="Right" VerticalContentAlignment="Center" Width="74" Margin="3" ToolTip="Canvas zoom"/>
+     </DockPanel>
+     <Grid x:Name="Viewport" ClipToBounds="True">
+      <ScrollViewer x:Name="StageScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" CanContentScroll="False">
+       <Viewbox x:Name="StageView" Stretch="Uniform" VerticalAlignment="Center" HorizontalAlignment="Center">
+        <Grid>
+         <Canvas x:Name="Stage" Width="1280" Height="720" Background="#091218" ClipToBounds="True">
+          <TextBlock x:Name="Welcome" Text="Import media or add a title" Foreground="#B8CBD4" FontSize="36" TextAlignment="Center" Width="{Binding Width,ElementName=Stage}" Canvas.Top="340"/>
+         </Canvas>
+         <Canvas x:Name="Handles" Background="Transparent" Focusable="True" ClipToBounds="True" Width="{Binding Width,ElementName=Stage}" Height="{Binding Height,ElementName=Stage}"/>
+        </Grid>
+       </Viewbox>
+      </ScrollViewer>
+     </Grid>
     </DockPanel>
     <GridSplitter Grid.Column="3" Width="4" HorizontalAlignment="Stretch" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"/>
     <Border Grid.Column="4" x:Name="InspectorPanel" Background="#192C37" Padding="10">
-     <ScrollViewer VerticalScrollBarVisibility="Auto">
+     <DockPanel>
+      <UniformGrid DockPanel.Dock="Top" Rows="1">
+       <Button x:Name="ClipTab" Click="ShowClip" Padding="2,6" Content="Clip"/>
+       <Button x:Name="LayerTab" Click="ShowLayer" Padding="2,6" Content="Layers"/>
+       <Button x:Name="StyleTab" Click="ShowStyle" Padding="2,6" Content="Style"/>
+      </UniformGrid>
+      <ScrollViewer x:Name="InspectorScroll" VerticalScrollBarVisibility="Auto">
       <StackPanel>
+       <StackPanel x:Name="TransformPanel" Visibility="Collapsed"/>
+       <StackPanel x:Name="TitlePanel" Visibility="Collapsed"/>
+       <StackPanel x:Name="TimingPanel">
        <TextBlock Text="Project settings" Style="{StaticResource Section}"/>
        <TextBlock Text="Canvas size" Style="{StaticResource Note}"/>
        <StackPanel Orientation="Horizontal" Margin="4,0,4,9">
@@ -118,8 +142,10 @@
        <TextBlock Style="{StaticResource Note}" Text="Move the playhead to set a boundary, or drag either edge of the selected clip."/>
        <TextBlock Text="Move clip" Style="{StaticResource Note}"/>
        <UniformGrid Rows="1"><Button Content="←" Click="LeftClip" ToolTip="Move left"/><Button Content="→" Click="RightClip" ToolTip="Move right"/></UniformGrid>
+       </StackPanel>
       </StackPanel>
      </ScrollViewer>
+     </DockPanel>
     </Border>
    </Grid>
    <GridSplitter Grid.Row="1" Height="4" VerticalAlignment="Stretch" HorizontalAlignment="Stretch" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"/>

@@ -74,7 +74,8 @@ public partial class Editor
         Stage.Height=projectHeight;
         Stage.Background=ColorOf(background);
         ProjectName.Text=projectName;
-        Title=$"{projectName} — Luma Studio R2";
+        Title=$"{projectName} — Luma Studio R3";
+        SizeStage();
         DrawLane();
     }
     Clip BlankScene()=>new("",5,false,0,5){Kind="Background",DisplayName="Background"};

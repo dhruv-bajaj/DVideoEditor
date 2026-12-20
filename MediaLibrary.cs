@@ -190,7 +190,7 @@ public partial class Editor
         assets[assets.IndexOf(old)]=updated;
         for(int i=0;i<clips.Count;i++){
             var c=clips[i];
-            if(c.Id==old.Id)clips[i]=updated with {Start=c.Start,End=c.End,At=c.At,Track=c.Track,Speed=c.Speed,Muted=c.Muted,Duration=c.Kind=="Image"?c.Duration:updated.Duration};
+            if(c.Id==old.Id)clips[i]=updated with {Start=c.Start,End=c.End,At=c.At,Track=c.Track,Speed=c.Speed,Muted=c.Muted,Box=c.Box,Duration=c.Kind=="Image"?c.Duration:updated.Duration};
         }
         RefreshMedia();
         DrawLane();UpdateInspector();RefreshPreview(true);

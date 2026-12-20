@@ -6,7 +6,7 @@ namespace Luma;
 public partial class Editor
 {
     GridLength lastMediaWidth = new(254);
-    GridLength lastInspectorWidth = new(206);
+    GridLength lastInspectorWidth = new(235);
 
     void ToggleMediaPane(object sender, RoutedEventArgs e) =>
         TogglePane(MediaPanel, MediaColumn, 208, ref lastMediaWidth);

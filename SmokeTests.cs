@@ -11,7 +11,7 @@ namespace Luma;
 // Run with --r2-test <fixture folder>. Uses generated media and a private test folder.
 public partial class Editor
 {
-    async Task TestR2(string folder)
+    async Task TestR3(string folder)
     {
         string PathOf(string name)=>Path.Combine(folder,name);
         void Check(bool condition,string label){
@@ -147,6 +147,50 @@ public partial class Editor
                 }
             }
             Check(await CheckProjects(folder),"project save and reopen");
+            Check(await CheckCaptions(folder),"SRT sorting, Unicode, invalid input, overlaps and edited text");
+            var baseVideo=assets[0];
+            var picture=assets[1];
+            ApplyProject([baseVideo,picture],[baseVideo]);
+            InsertGraphic("Shape",new ArtSpec(Shape:"Rounded rectangle",Color:"#091D37",Stroke:"#8EF4CE",StrokeWidth:6),new(220,230,1480,440,0,.92));
+            InsertGraphic("Text",new ArtSpec("LUMA STUDIO",FontSize:138,Bold:true,Color:"#A5F6DC"),new(300,280,1320,320));
+            Check(HitLayer(new Point(960,460))==2,"topmost layer hit");
+            var title=Current!;
+            ModifyCurrent(title with{Box=title.Box! with{Rotation=12,Opacity=.75}});
+            Undo(this,e);
+            Check(Current?.Box==title.Box,"transform undo");
+            Redo(this,e);
+            Check(Current?.Box?.Rotation==12,"transform redo");
+            Undo(this,e);
+            var raw=string.Join("\n\n",Enumerable.Range(0,30).Select(i=>$"{i+1}\n{SrtTime(i)} --> {SrtTime(i+1)}\nLine {i+1}"));
+            int lane=CreateCaptionTrack(ParseSrt(raw).cues);
+            Check(CuesFor(lane).Count()==30,"import 30 cues");
+            Undo(this,e);
+            Check(clips.Count==3,"single undo for caption batch");
+            Redo(this,e);
+            SeekProject(1);
+            Check(layers[lane].Clip.Art?.Text=="Line 2","half-open cue boundary");
+            Pick(3);
+            ModifyCurrent(Current! with{StyleOverride=true});
+            StyleCaptions(BaseCaption with{Color="#FABE21"});
+            Check(clips[3].Art?.Color=="#FFFFFF" && clips[4].Art?.Color=="#FABE21","caption style overrides");
+            Check(await CheckProjects(folder),"R3 text shapes and captions survive reopen");
+            var media=picture with{At=0,End=2,Track=1,Box=new TransformSpec(1410,50,340,290,18,.85,true,.1,.1,.8,.8)};
+            var plate=clips[1] with{Track=2,End=2};
+            var heading=clips[2] with{Track=3,End=2};
+            var line=clips[3] with{Track=4};
+            var line2=clips[4] with{Track=4};
+            ApplyProject([baseVideo,picture],[baseVideo,media,plate,heading,line,line2],
+                [new(0,"Main video"),new(1,"Inset"),new(2,"Title plate"),new(3,"Title"),new(4,"Lyrics")]);
+            Pick(3);
+            safeCheck.IsChecked=true;
+            UpdateCanvasTools();
+            Fit(this,e);
+            await Task.Delay(400);
+            Capture("r3-workspace.png");
+            await Engine.Render(clips.ToArray(),PathOf("layers.mp4"),1280,720,"#101820","Medium",default,1920,1080);
+            Check(File.Exists(PathOf("layers.mp4")),"scaled composite export");
+            await Engine.Render([plate,heading,line,line2],PathOf("art.webm"),640,360,"#101820","Medium",default,1920,1080);
+            Check(File.Exists(PathOf("art.webm")),"graphics-only export");
             ToggleMediaPane(this,e);
             ToggleInspectorPane(this,e);
             Check(MediaPanel.Visibility==Visibility.Collapsed && InspectorPanel.Visibility==Visibility.Collapsed,"collapse panels");

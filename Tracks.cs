@@ -27,7 +27,7 @@ public partial class Editor
         menu.IsOpen=true;
     }
     void TrackChanged(){
-        Pause();DrawLane();RefreshPreview(true);ProjectChanged();
+        Pause();DrawLane();UpdateInspector();RefreshPreview(true);ProjectChanged();
     }
     void TrackMenu(TrackInfo track,Button button){
         var menu=new ContextMenu{PlacementTarget=button};
