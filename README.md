@@ -1,15 +1,15 @@
 ﻿# Luma Studio
 
-A native Windows video editor for organizing media, editing clips and exporting MP4 video on your PC.
+A native Windows video editor for organizing media, editing multiple tracks and exporting MP4, MOV or WebM video on your PC.
 
 [Download for Windows x64](https://github.com/dhruv-bajaj/GeneralVideoEditor/releases/latest) · [All releases](https://github.com/dhruv-bajaj/GeneralVideoEditor/releases)
 
-[R1 features and limitations](releases/R1.md)
+[R2 features and export guide](releases/R2.md) · [R1 features and limitations](releases/R1.md)
 
 ## Install on Windows
 
 1. Sign in to GitHub with an account that has access to this private repository.
-2. Open the latest release above. Under **Assets**, download the file named `Luma-R1-win-x64.zip`. The **Source code** archives contain the development files.
+2. Open the latest release above. Under **Assets**, download the file named `Luma-R2-win-x64.zip`. The **Source code** archives contain the development files.
 3. In File Explorer, right-click the downloaded ZIP and choose **Extract All**. Choose a folder you can write to, such as `Documents\Luma Studio`.
 4. Open the extracted folder and double-click **Luma.exe**. Keep the DLLs, FFmpeg, FFprobe and other files together. The package includes the .NET runtime and media tools, so no separate SDK or installer is needed.
 5. Optional — right-click **Luma.exe** and choose **Show more options → Send to → Desktop (create shortcut)**.
@@ -17,9 +17,9 @@ A native Windows video editor for organizing media, editing clips and exporting 
 ## Make your first video
 
 1. Create a landscape, portrait or square project. Choose Import or drag an H.264 MP4 from File Explorer into the editor.
-2. Press **Space** to play or pause. Click the ruler to seek. Select a clip and drag its ends to trim, or press **S** to split at the playhead. Drag a clip to reorder it.
+2. Press **Space** to play or pause. Click the ruler to seek. Select a clip and drag its ends to trim, or press **S** to split at the playhead. Use **+ Track** for overlays. Import audio to add a separate music track.
 3. Press **Ctrl+S** to save a `.luma` project. Keep the original videos in place. The project references those files by path.
-4. Choose **Export MP4** and pick a different filename from the original. Output follows the project format (1920 × 1080, 1080 × 1920 or 1080 × 1080) at 30 fps with H.264 video and AAC audio. The planned 2K preset is not available yet.
+4. Choose **Export**. Select MP4, MOV or WebM, then choose the resolution and **Low**, **Medium** or **High** quality. Save to a new file. The current maximum is 1920 × 1080 for landscape video.
 
 ## Updates and troubleshooting
 

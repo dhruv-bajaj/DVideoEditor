@@ -23,8 +23,10 @@ public partial class Editor
     static string DataDir=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"LumaStudio");
     static string RecentPath=>Path.Combine(DataDir,"recent.json");
     string recoveryPath=Path.Combine(DataDir,Guid.NewGuid()+".recovery");
-    sealed record SavedProject(string Id,long Revision,string Name,string Background,int Width,int Height,List<Clip> Media,List<Clip> Timeline,int SchemaVersion=1);
-    SavedProject Snapshot()=>new(projectId,revision+1,projectName,background,projectWidth,projectHeight,assets.ToList(),clips.ToList());
+    sealed record SavedProject(string Id,long Revision,string Name,string Background,int Width,int Height,
+        List<Clip> Media,List<Clip> Timeline,int SchemaVersion=2,List<TrackInfo>? Tracks=null);
+    SavedProject Snapshot()=>new(projectId,revision+1,projectName,background,projectWidth,projectHeight,
+        assets.ToList(),clips.ToList(),Tracks:tracks.ToList());
     static void AtomicWrite<T>(string path,T data){
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
@@ -36,18 +38,52 @@ public partial class Editor
             File.Move(temp,path,true);
         }finally{if(File.Exists(temp))File.Delete(temp);}
     }
+    static SavedProject UpgradeSequence(SavedProject old){
+        // R1 stored each cut in playback order with no explicit timeline timestamps.
+        double start=0;
+        var sequence=new List<Clip>();
+        foreach(var c in old.Timeline){
+            var migrated=c with{At=start,Track=0,Speed=1};
+            sequence.Add(migrated);
+            start+=migrated.Length;
+        }
+        return old with{SchemaVersion=2,Timeline=sequence,Tracks=[new(0,"Main video")]};
+    }
+    static void ValidateTracks(SavedProject doc){
+        if(doc.Tracks==null || !doc.Tracks.Any(t=>t.Id==0) ||
+           doc.Tracks.Any(t=>string.IsNullOrWhiteSpace(t.Name)) ||
+           doc.Tracks.Select(t=>t.Id).Distinct().Count()!=doc.Tracks.Count)
+            throw new InvalidDataException("Invalid project tracks.");
+        foreach(var lane in doc.Timeline.GroupBy(c=>c.Track)){
+            if(!doc.Tracks.Any(t=>t.Id==lane.Key))
+                throw new InvalidDataException("A clip references a missing track.");
+            double end=0;
+            foreach(var c in lane.OrderBy(c=>c.At)){
+                if(c.At<0 || c.Start<0 || c.End<=c.Start || c.End>c.Duration+.01 ||
+                   !double.IsFinite(c.At+c.Length) || c.Speed<=0)
+                    throw new InvalidDataException("Invalid timing for "+c.Name);
+                if(c.At<end-.000001)
+                    throw new InvalidDataException("Overlapping clips on track "+lane.Key);
+                end=c.At+c.Length;
+            }
+        }
+    }
     static SavedProject ReadProject(string path){
         string text=File.ReadAllText(path);
         if(text.TrimStart().StartsWith("[")){
             var old=JsonSerializer.Deserialize<List<Clip>>(text)??throw new InvalidDataException();
             var library=old.DistinctBy(c=>c.FilePath,StringComparer.OrdinalIgnoreCase).Select(c=>c with{Start=0,End=c.Duration}).ToList();
-            return new(Guid.NewGuid().ToString("N"),0,Path.GetFileNameWithoutExtension(path),"#101820",1920,1080,library,old);
+            var upgraded=UpgradeSequence(new(Guid.NewGuid().ToString("N"),0,Path.GetFileNameWithoutExtension(path),"#101820",1920,1080,library,old));
+            ValidateTracks(upgraded);
+            return upgraded;
         }
         var doc=JsonSerializer.Deserialize<SavedProject>(text)??throw new InvalidDataException();
-        if(doc.SchemaVersion!=1 || doc.Media==null || doc.Timeline==null || doc.Name==null ||
+        if(doc.SchemaVersion is not (1 or 2) || doc.Media==null || doc.Timeline==null || doc.Name==null ||
            (doc.Width,doc.Height) is not ((1920,1080) or (1080,1920) or (1080,1080)) ||
            doc.Background==null || !System.Text.RegularExpressions.Regex.IsMatch(doc.Background,"^#[a-fA-F0-9]{6}$"))
             throw new InvalidDataException("Unsupported or invalid Luma project.");
+        if(doc.SchemaVersion==1)doc=UpgradeSequence(doc);
+        ValidateTracks(doc);
         return doc;
     }
     async Task<(List<Clip> media,List<Clip> timeline)> ResolveProject(SavedProject doc){
@@ -64,7 +100,8 @@ public partial class Editor
             if(c.Start<0 || c.End<=c.Start || c.End>c.Duration+.01)throw new InvalidDataException("Invalid clip timing.");
             if(c.Kind=="Background"){timeline.Add(c);continue;}
             if(!byPath.TryGetValue(c.FilePath,out var item))throw new InvalidDataException("Missing media reference.");
-            timeline.Add(item with {Start=c.Start,End=c.End});
+            timeline.Add(item with {Start=c.Start,End=c.End,At=c.At,Track=c.Track,Speed=c.Speed,Muted=c.Muted,
+                Duration=c.Kind=="Image"?c.Duration:item.Duration});
         }
         return (media,timeline);
     }
@@ -75,11 +112,21 @@ public partial class Editor
         var read=ReadProject(file);
         var restored=await ResolveProject(read);
         var legacy=Path.Combine(folder,"legacy.luma");
-        AtomicWrite(legacy,new[]{clips[0],clips[0] with {Id=Guid.NewGuid().ToString("N")}});
+        var sample=clips.First(c=>c.Kind!="Background");
+        AtomicWrite(legacy,new[]{sample,sample with {Id=Guid.NewGuid().ToString("N")}});
         var old=await ResolveProject(ReadProject(legacy));
         if(old.media.Count!=1 || old.timeline.Any(c=>c.Id!=old.media[0].Id))return false;
+        if(old.timeline[1].At!=old.timeline[0].Length || old.timeline.Any(c=>c.Speed!=1 || c.Track!=0))return false;
+        AtomicWrite(legacy,doc with{SchemaVersion=1,Tracks=null,Timeline=[sample,sample]});
+        var migrated=ReadProject(legacy);
+        if(migrated.Timeline[1].At!=migrated.Timeline[0].Length)return false;
+        var duplicate=migrated.Timeline[0];
+        AtomicWrite(legacy,migrated with{Timeline=[duplicate,duplicate]});
+        try{ReadProject(legacy);return false;}catch(InvalidDataException){}
         return read.Name==projectName && read.Width==projectWidth && restored.media.Count==assets.Count &&
-            restored.timeline.Select(c=>(c.FilePath,c.Start,c.End)).SequenceEqual(clips.Select(c=>(c.FilePath,c.Start,c.End)));
+            read.Tracks!.SequenceEqual(tracks) &&
+            restored.timeline.Select(c=>(c.FilePath,c.Start,c.End,c.At,c.Track,c.Speed,c.Muted))
+                .SequenceEqual(clips.Select(c=>(c.FilePath,c.Start,c.End,c.At,c.Track,c.Speed,c.Muted)));
     }
     async Task<bool> CheckRecovery(string folder){
         if(!testing)throw new InvalidOperationException();
@@ -116,7 +163,7 @@ public partial class Editor
     }
     void InitProjects(){
         initializedProjects=true;
-        ProjectName.Text=projectName; Title=projectName+" — Luma Studio R1";
+        ProjectName.Text=projectName; Title=projectName+" — Luma Studio R2";
         SaveState.Text="Not saved";
         autosave.Tick+=(_,_)=>{autosave.Stop();if(dirty)Persist(false);};
         Closing+=(_,args)=>{
@@ -143,7 +190,7 @@ public partial class Editor
         };
     }
     void ProjectChanged(){
-        ProjectName.Text=projectName; Title=projectName+" — Luma Studio R1";
+        ProjectName.Text=projectName; Title=projectName+" — Luma Studio R2";
         if(!initializedProjects)return;
         dirty=true;
         SaveState.Text="Unsaved changes";
@@ -218,9 +265,9 @@ public partial class Editor
         projectName=doc.Name;
         background=doc.Background;
         projectWidth=doc.Width;projectHeight=doc.Height;
-        ApplyProject(media,timeline);
+        ApplyProject(media,timeline,doc.Tracks);
         UpdateStage();
-        ProjectName.Text=projectName; Title=projectName+" — Luma Studio R1";
+        ProjectName.Text=projectName; Title=projectName+" — Luma Studio R2";
         dirty=false;
         SaveState.Text=path==null?"Not saved":"Saved";
         if(path!=null && !testing)try{TrackRecent(path);}catch(Exception ex){Status.Text=ex.Message;}
@@ -270,7 +317,7 @@ public partial class Editor
         if(!CanLeave())return;
         var save=Destination(title);
         if(save.ShowDialog(this)!=true)return;
-        var doc=new SavedProject(Guid.NewGuid().ToString("N"),1,title,"#101820",sizes.SelectedIndex==0?1920:1080,sizes.SelectedIndex==1?1920:1080,[],[BlankScene()]);
+        var doc=new SavedProject(Guid.NewGuid().ToString("N"),1,title,"#101820",sizes.SelectedIndex==0?1920:1080,sizes.SelectedIndex==1?1920:1080,[],[BlankScene()],Tracks:[new(0,"Main video")]);
         try{AtomicWrite(save.FileName,doc);SetProject(doc,save.FileName,doc.Media,doc.Timeline);}
         catch(Exception ex){MessageBox.Show(this,ex.Message,"Create failed");}
     }

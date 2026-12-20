@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -87,53 +87,108 @@ static class Engine
         } finally{ File.Delete(temp); }
     }
 
-    public static async Task Render(Clip[] clips,string destination,int width=1920,int height=1080,string background="#141521")
+    static string Seconds(double time)=>time.ToString("F9",CultureInfo.InvariantCulture);
+
+    public static async Task Render(Clip[] clips,string destination,int width=1920,int height=1080,
+        string background="#141521",string quality="Medium",CancellationToken token=default)
     {
+        token.ThrowIfCancellationRequested();
         if(clips.Length==0)throw new InvalidDataException("Add a scene before exporting.");
         if(width<=0 || height<=0 || width%2!=0 || height%2!=0)
             throw new ArgumentException("Export dimensions must be positive even numbers.");
         if(!Regex.IsMatch(background,@"\A#[a-fA-F0-9]{6}\z"))
             throw new ArgumentException("Choose a background color in #RRGGBB format.");
+        string extension=Path.GetExtension(destination).ToLowerInvariant();
+        if(extension is not (".mp4" or ".mov" or ".webm"))throw new ArgumentException("Use MP4, MOV or WebM.");
+        bool webm=extension==".webm";
+        var (crf,audioRate)=quality switch{
+            "Low"=>(webm?"42":"29","96k"),
+            "Medium"=>(webm?"32":"23","160k"),
+            "High"=>(webm?"24":"17","256k"),
+            _=>throw new ArgumentException("Choose Low, Medium or High quality.")
+        };
+        destination=Path.GetFullPath(destination);
         foreach(var clip in clips){
             if(clip.Kind!="Background" && (clip.Missing || !File.Exists(clip.FilePath)))
                 throw new FileNotFoundException("Relink missing media before exporting: "+clip.FilePath);
-            if(!double.IsFinite(clip.Length) || clip.Length<=0 || clip.Start<0)
-                throw new InvalidDataException("Invalid clip range.");
+            if(clip.Kind!="Background" && destination.Equals(Path.GetFullPath(clip.FilePath),StringComparison.OrdinalIgnoreCase))
+                throw new IOException("Export to a new file instead of an original source.");
+            if(!double.IsFinite(clip.At+clip.Length) || clip.At<0 || clip.Length<=0 || clip.Start<0 ||
+               clip.Speed is not (.5 or 1 or 1.5 or 2))
+                throw new InvalidDataException("Invalid clip range or speed.");
         }
+
+        // Each span has one fixed set of inputs. Only decode active tracks,
+        // regardless of how many clips the entire project contains.
+        static long Frame(double t)=>(long)Math.Round(t*30,MidpointRounding.AwayFromZero);
+        var spans=clips.Select(c=>(clip:c,start:Frame(c.At),stop:Math.Max(Frame(c.At)+1,Frame(c.At+c.Length))))
+            .OrderBy(s=>s.clip.Track).ToArray();
+        var cuts=spans.SelectMany(s=>new[]{s.start,s.stop}).Append(0L).Distinct().Order().ToArray();
         string folder=Path.Combine(Path.GetTempPath(),"Luma-"+Guid.NewGuid());
-        string output=Path.Combine(Path.GetDirectoryName(Path.GetFullPath(destination))!,Guid.NewGuid()+".mp4");
+        string output=Path.Combine(Path.GetDirectoryName(destination)!,Guid.NewGuid()+extension);
         Directory.CreateDirectory(folder);
         try{
-            // Bound decoder memory by normalizing one scene at a time. Encode AAC
-            // only once after joining to avoid inserting encoder delay at each cut.
-            for(int i=0;i<clips.Length;i++){
-                var c=clips[i];
+            var manifest=new System.Collections.Generic.List<string>();
+            for(int part=0;part<cuts.Length-1;part++){
+                token.ThrowIfCancellationRequested();
+                long frame=cuts[part];
+                string length=Seconds((cuts[part+1]-frame)/30d);
+                string name=part+(webm?".mkv":".mov");
                 var args=new System.Collections.Generic.List<string>{
-                    "-v","error","-f","lavfi","-i",$"color=c=0x{background[1..]}:s={width}x{height}:r=30",
+                    "-nostdin","-v","error","-filter_complex_threads","2",
+                    "-f","lavfi","-i",$"color=c=0x{background[1..]}:s={width}x{height}:r=30",
                     "-f","lavfi","-i","anullsrc=r=48000:cl=stereo"
                 };
-                if(c.Kind!="Background"){
-                    if(c.Kind!="Image")args.AddRange(["-ss",c.Start.ToString("F6",CultureInfo.InvariantCulture)]);
-                    args.AddRange(["-i",Path.GetFullPath(c.FilePath)]);
+                var filters=new System.Collections.Generic.List<string>();
+                int index=2,voices=0;
+                string visual="[0:v]",mix="[1:a]";
+                foreach(var span in spans){
+                    if(span.start>frame || span.stop<=frame)continue;
+                    var c=span.clip;
+                    bool draw=!c.Hidden && c.Kind is "Image" or "Video";
+                    bool sound=!c.Muted && !c.TrackMuted && (c.Kind=="Audio" || (c.Kind=="Video" && c.Audio));
+                    if(!draw && !sound)continue;
+                    if(c.Kind!="Image"){
+                        double offset=c.Start+(frame-span.start)/30d*c.Speed;
+                        args.AddRange(["-ss",Seconds(offset),"-t",Seconds(Math.Max(0.000001,c.End-offset))]);
+                    }
+                    args.AddRange(["-threads","2","-i",Path.GetFullPath(c.FilePath)]);
+                    if(draw){
+                        filters.Add($"[{index}:V:0]settb=AVTB,setpts=(PTS-STARTPTS)/{Seconds(c.Speed)},"+
+                            $"scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1[fg{index}]");
+                        filters.Add($"{visual}[fg{index}]overlay=(W-w)/2:(H-h)/2:eof_action=repeat[v{index}]");
+                        visual=$"[v{index}]";
+                    }
+                    if(sound){
+                        // Playback rate changes pitch as it does in a rate-adjusted source.
+                        int rate=(int)Math.Round(48000*c.Speed);
+                        filters.Add($"[{index}:a:0]asetpts=PTS-STARTPTS,aresample=48000,asetrate={rate},"+
+                            $"aresample=48000,aformat=channel_layouts=stereo[a{index}]");
+                        mix+=$"[a{index}]";
+                        voices++;
+                    }
+                    index++;
                 }
-                if(c.Kind is "Image" or "Video"){
-                    // The color source keeps the output at 30 fps and holds the
-                    // last frame of a still image for exactly the selected time.
-                    args.AddRange(["-filter_complex",
-                        $"[2:V:0]scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1[fg];"+
-                        "[0:v][fg]overlay=(W-w)/2:(H-h)/2:eof_action=repeat[v]","-map","[v]"]);
-                }else args.AddRange(["-map","0:v:0"]);
-                bool sourceAudio=c.Kind=="Audio" || (c.Kind=="Video" && c.Audio);
-                args.AddRange(["-map",sourceAudio?"2:a:0":"1:a:0",
-                    "-t",c.Length.ToString("F6",CultureInfo.InvariantCulture),"-c:v","libx264","-preset","veryfast",
-                    "-crf","19","-pix_fmt","yuv420p","-af","apad","-ac","2","-ar","48000","-c:a","pcm_s16le",
-                    Path.Combine(folder,i+".mov")]);
-                await Execute("ffmpeg",CancellationToken.None,args.ToArray());
+                if(voices>0)filters.Add($"{mix}amix=inputs={voices+1}:duration=first:normalize=0[mix]");
+                if(filters.Count>0)args.AddRange(["-filter_complex",string.Join(";",filters)]);
+                args.AddRange(["-map",visual=="[0:v]"?"0:v:0":visual,"-map",voices>0?"[mix]":"1:a:0","-t",length]);
+                if(webm)args.AddRange(["-c:v","libvpx-vp9","-b:v","0","-row-mt","1","-cpu-used","4"]);
+                else args.AddRange(["-c:v","libx264","-preset","veryfast","-bf","0"]);
+                args.AddRange(["-crf",crf,"-pix_fmt","yuv420p","-ac","2","-ar","48000","-c:a","pcm_s16le",Path.Combine(folder,name)]);
+                await Execute("ffmpeg",token,args.ToArray());
+                manifest.Add($"file '{name}'");
+                manifest.Add("duration "+length);
             }
+
+            // Encode audio once to avoid adding encoder delay at every cut.
             string list=Path.Combine(folder,"list.txt");
-            await File.WriteAllLinesAsync(list,clips.Select((c,i)=>$"file '{i}.mov'"));
-            await Execute("ffmpeg",CancellationToken.None,"-v","error","-f","concat","-i",list,
-                "-c:v","copy","-c:a","aac","-b:a","192k","-movflags","+faststart",output);
+            await File.WriteAllLinesAsync(list,manifest,token);
+            var join=new System.Collections.Generic.List<string>{"-nostdin","-v","error","-f","concat","-i",list,
+                "-c:v","copy","-c:a",webm?"libopus":"aac","-b:a",audioRate,"-t",Seconds(cuts[^1]/30d)};
+            if(!webm)join.AddRange(["-movflags","+faststart"]);
+            join.Add(output);
+            await Execute("ffmpeg",token,join.ToArray());
+            token.ThrowIfCancellationRequested();
             File.Move(output,destination,true);
         } finally{File.Delete(output);Directory.Delete(folder,true);}
     }

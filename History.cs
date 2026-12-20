@@ -7,11 +7,13 @@ namespace Luma;
 public partial class Editor
 {
     readonly List<Clip> assets=new();
-    record HistoryEntry(string Name,string Color,Clip[] Media,Clip[] Sequence,int Selected,double Time);
+    record HistoryEntry(string Name,string Color,Clip[] Media,Clip[] Sequence,int Selected,double Time,
+        TrackInfo[] Tracks,int[] Selection);
     readonly List<HistoryEntry> undoHistory=new(), redoHistory=new();
     bool restoring;
 
-    HistoryEntry HistoryEntryNow()=>new(projectName,background,assets.ToArray(),clips.ToArray(),Index,sourceTime);
+    HistoryEntry HistoryEntryNow()=>new(projectName,background,assets.ToArray(),clips.ToArray(),Index,cursor,
+        tracks.ToArray(),selection.ToArray());
 
     void Remember(){
         if(restoring)return;
@@ -29,30 +31,42 @@ public partial class Editor
         from.RemoveAt(from.Count-1);
         projectName=state.Name;
         background=state.Color;
-        RestoreEditor(state.Media,state.Sequence,state.Selected,state.Time);
+        RestoreEditor(state.Media,state.Sequence,state.Selected,state.Time,state.Tracks,state.Selection);
         if(!testing)ProjectChanged();
         Status.Text=status;
     }
-    void ApplyProject(List<Clip> media,List<Clip> timeline){
+    void ApplyProject(List<Clip> media,List<Clip> timeline,List<TrackInfo>? savedTracks=null){
         undoHistory.Clear();
         redoHistory.Clear();
         SearchBox.Clear();
         FilterBox.SelectedIndex=0;
-        RestoreEditor(media.ToArray(),timeline.ToArray(),timeline.Count==0?-1:0,0);
+        int first=timeline.FindIndex(c=>c.Track==0 && c.At==0);
+        if(first<0)first=timeline.FindIndex(c=>c.At==0);
+        RestoreEditor(media.ToArray(),timeline.ToArray(),first,0,
+            savedTracks?.ToArray()??[new(0,"Main video")],first<0?[]:[first]);
         Zoom.Value=0;
         Rail.ScrollToLeftEnd();
     }
-    void RestoreEditor(Clip[] media,Clip[] sequence,int index,double time){
+    void RestoreEditor(Clip[] media,Clip[] sequence,int index,double time,TrackInfo[] savedTracks,int[] selected){
         restoring=true;
         try{
             Select(-1);
+            selection.Clear();
             assets.Clear();
             assets.AddRange(media);
             clips.Clear();
+            tracks.Clear();
+            tracks.AddRange(savedTracks);
             foreach(var c in sequence)clips.Add(c);
             UpdateStage();
             RefreshMedia();
-            if(index>=0 && index<clips.Count)Select(index,time-clips[index].Start);
+            if(index>=0 && index<clips.Count)Select(index,time-clips[index].At);
+            cursor=time;
+            selection.Clear();
+            selection.UnionWith(selected.Where(i=>i>=0 && i<clips.Count));
+            DrawLane();
+            UpdateInspector();
+            RefreshPreview(true);
         }finally{restoring=false;}
     }
     void UpdateStage(){
@@ -60,7 +74,7 @@ public partial class Editor
         Stage.Height=projectHeight;
         Stage.Background=ColorOf(background);
         ProjectName.Text=projectName;
-        Title=$"{projectName} — Luma Studio R1";
+        Title=$"{projectName} — Luma Studio R2";
         DrawLane();
     }
     Clip BlankScene()=>new("",5,false,0,5){Kind="Background",DisplayName="Background"};

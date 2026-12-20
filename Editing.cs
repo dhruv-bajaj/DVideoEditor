@@ -1,0 +1,148 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using System.Windows;
+using System.Windows.Controls;
+using System.Globalization;
+
+namespace Luma;
+public partial class Editor
+{
+    const double Eps=.000001;
+    static double Frame(double t)=>Math.Round(t*30,MidpointRounding.AwayFromZero)/30;
+    double Duration=>clips.Select(c=>c.Until).DefaultIfEmpty().Max();
+    TrackInfo TrackBy(int id)=>tracks.First(t=>t.Id==id);
+    static bool Compatible(Clip c,int id)=>c.Kind=="Audio"?id<0:id>=0;
+    bool Locked(Clip c)=>TrackBy(c.Track).Locked;
+    static bool Valid(IEnumerable<Clip> sequence){
+        foreach(var group in sequence.GroupBy(c=>c.Track)){
+            double end=0;
+            foreach(var c in group.OrderBy(c=>c.At)){
+                if(!double.IsFinite(c.Until) || c.At<0 || c.At<end-Eps || c.Start<0 ||
+                   c.End>c.Duration+Eps || c.Length<1d/30-Eps)return false;
+                end=c.Until;
+            }
+        }
+        return true;
+    }
+    bool Commit(List<Clip> edits,int active,bool multi=false){
+        if(!Valid(edits)){Status.Text="Check source bounds and same-track overlaps.";return false;}
+        Remember();
+        Pause();
+        var group=selection.ToArray();
+        clips.Clear();
+        foreach(var c in edits)clips.Add(c);
+        Select(active);
+        if(multi){selection.UnionWith(group);DrawLane();UpdateInspector();}
+        ProjectChanged();
+        Status.Text="Edit applied";
+        return true;
+    }
+    bool CanEdit(bool single=true){
+        if(Current==null || selection.Count==0){Status.Text="Select a clip first";return false;}
+        if(selection.Any(i=>Locked(clips[i]))){Status.Text="Unlock the track before editing";return false;}
+        if(single && selection.Count>1){Status.Text="Select just one clip";return false;}
+        return true;
+    }
+    bool Replace(Clip next){
+        if(!CanEdit() || Current is not Clip old)return false;
+        var edits=clips.ToList();
+        if(Ripple.IsChecked==true && old.Track==0){
+            double delta=next.Length-old.Length;
+            if(next.Start!=old.Start && next.At!=old.At)next=next with{At=old.At};
+            for(int i=0;i<edits.Count;i++)
+                if(edits[i].Track==0 && edits[i].At>=old.Until-Eps)
+                    edits[i]=edits[i] with{At=edits[i].At+delta};
+        }
+        edits[Index]=next;
+        return Commit(edits,Index);
+    }
+    void Remove(object sender,RoutedEventArgs e){
+        if(!CanEdit(false))return;
+        var edits=new List<Clip>();
+        for(int i=0;i<clips.Count;i++){
+            if(selection.Contains(i))continue;
+            var c=clips[i];
+            double shift=Ripple.IsChecked==true && c.Track==0?
+                selection.Select(k=>clips[k]).Where(x=>x.Track==0 && x.Until<=c.At+Eps).Sum(x=>x.Length):0;
+            edits.Add(c with{At=Math.Max(0,c.At-shift)});
+        }
+        Commit(edits,-1);
+    }
+    void Duplicate(object sender,RoutedEventArgs e){
+        if(!CanEdit() || Current is not Clip c)return;
+        var copy=c with{At=c.Until};
+        foreach(var x in clips.Where(x=>x.Track==c.Track && x.At>=c.Until-Eps).OrderBy(x=>x.At)){
+            if(x.At>=copy.Until-Eps)break;
+            copy=copy with{At=x.Until};
+        }
+        Commit([..clips,copy],clips.Count);
+    }
+    void Split(object sender,RoutedEventArgs e){
+        if(!CanEdit() || Current is not Clip c)return;
+        double at=Frame(cursor);
+        if(at-c.At<1d/30-Eps || c.Until-at<1d/30-Eps){Status.Text="Place the playhead inside the selected clip";return;}
+        double t=c.Start+(at-c.At)*c.Speed;
+        var edits=clips.ToList();
+        edits[Index]=c with{End=t};
+        edits.Insert(Index+1,c with{Start=t,At=at});
+        Commit(edits,Index+1);
+    }
+    void TrimStart(object sender,RoutedEventArgs e){
+        if(Current is Clip c)Replace(c with{At=Frame(cursor),Start=c.Start+(Frame(cursor)-c.At)*c.Speed});
+    }
+    void TrimEnd(object sender,RoutedEventArgs e){
+        if(Current is Clip c)Replace(c with{End=c.Start+(Frame(cursor)-c.At)*c.Speed});
+    }
+    void Reset(object sender,RoutedEventArgs e){
+        if(Current is Clip c)Replace(c with{At=Math.Max(0,c.At-c.Start/c.Speed),Start=0,End=c.Duration});
+    }
+    void MuteClip(object sender,RoutedEventArgs e){
+        if(Current is Clip c)Replace(c with{Muted=!c.Muted});
+    }
+    static string Sec(double s)=>s.ToString("0.######",CultureInfo.InvariantCulture);
+    void UpdateInspector(){
+        var c=Current;
+        Caption.Text=selection.Count>1?$"{selection.Count} clips selected":c?.Name??"Preview";
+        Place.Text=c==null?"":Sec(c.At);
+        Span.Text=c==null?"":Sec(c.Length);
+        InBox.Text=c==null?"":Sec(c.Start);
+        OutBox.Text=c==null?"":Sec(c.End);
+        Rate.SelectedIndex=c?.Speed switch{.5=>0,1.5=>2,2=>3,_=>1};
+        Rate.IsEnabled=InBox.IsEnabled=OutBox.IsEnabled=c?.Kind is "Video" or "Audio";
+        ClipSound.IsEnabled=c?.Audio==true;
+        ClipSound.Content=c?.Muted==true?"Unmute clip":"Mute clip";
+    }
+    void ApplyTiming(object sender,RoutedEventArgs e){
+        if(!CanEdit() || Current is not Clip c)return;
+        static double Parse(TextBox box,double original){
+            if(box.Text==Sec(original))return original;
+            double n=0;
+            foreach(var part in box.Text.Split(':'))n=n*60+double.Parse(part,NumberStyles.Float,CultureInfo.InvariantCulture);
+            if(n<0 || !double.IsFinite(n))throw new FormatException();
+            return Frame(n);
+        }
+        try{
+            double speed=Rate.IsEnabled?new[]{.5,1,1.5,2}[Rate.SelectedIndex]:1;
+            double start=Parse(InBox,c.Start),end=Parse(OutBox,c.End);
+            if(Span.Text!=Sec(c.Length))end=start+Parse(Span,c.Length)*speed;
+            Replace(c with{At=Parse(Place,c.At),Start=start,End=end,Speed=speed,
+                Duration=c.Kind is "Image" or "Background"?Math.Max(c.Duration,end):c.Duration});
+        }catch(FormatException){Status.Text="Enter positive seconds or mm:ss.fff";}
+    }
+    void Swap(int direction){
+        if(!CanEdit() || Current is not Clip c)return;
+        var ordered=clips.Where(x=>x.Track==c.Track).OrderBy(x=>x.At).ToList();
+        int k=ordered.IndexOf(c)+direction;
+        if(k<0 || k>=ordered.Count)return;
+        var other=ordered[k];
+        var edits=clips.ToList();
+        edits[Index]=c with{At=direction<0?other.At:other.Until-c.Length};
+        edits[clips.IndexOf(other)]=other with{At=direction<0?c.Until-other.Length:c.At};
+        Commit(edits,Index);
+    }
+    void LeftClip(object sender,RoutedEventArgs e)=>Swap(-1);
+    void RightClip(object sender,RoutedEventArgs e)=>Swap(1);
+    void PreviousFrame(object s,RoutedEventArgs e)=>SeekProject(cursor-1d/30);
+    void NextFrame(object s,RoutedEventArgs e)=>SeekProject(cursor+1d/30);
+}

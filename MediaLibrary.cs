@@ -74,13 +74,9 @@ public partial class Editor
         if(e.Data.GetData(DataFormats.FileDrop) is string[] files){await LoadVideos(files);return;}
         if(e.Data.GetDataPresent("Luma.Media") && e.Data.GetData("Luma.Media") is string id &&
            assets.Find(c=>c.Id==id) is Clip c){
-            int insert=clips.Count;
-            if(Lane.IsMouseOver && clips.Count>0){
-                double t=Seconds(e.GetPosition(Lane).X);
-                int i=At(t);
-                insert=i+(t>(cuts[i]+cuts[i+1])/2?1:0);
-            }
-            AddClip(c,insert);
+            var p=e.GetPosition(Lane);
+            if(Lane.IsMouseOver && RowAt(p.Y) is int target)PlaceClip(c,target,Frame(Seconds(p.X)));
+            else AddClip(c);
         }
     }
     static void CheckSize(string path){
@@ -106,34 +102,59 @@ public partial class Editor
         }finally{importing=null;}
         if(batch.Count>0){
             Remember();
-            if(Starter)clips.Clear();
-            int first=clips.Count;
+            int first=-1;
             foreach(var c in batch){
                 if(!assets.Any(a=>a.Id==c.Id))assets.Add(c);
-                clips.Add(c with {});
+                int lane=DefaultLane(c);
+                if(!TrackBy(lane).Locked && Compatible(c,lane)){
+                    if(Starter && lane==0){clips.Remove(clips.First(x=>x.Track==0));if(first>0)first--;}
+                    if(first<0)first=clips.Count;
+                    clips.Add(c with{Track=lane,At=Tail(lane)});
+                }
             }
             SearchBox.Clear(); FilterBox.SelectedIndex=0;
             RefreshMedia();
             Library.SelectedItem=batch[0];
             Select(first);
+            ProjectChanged();
         }
         Status.Text=$"Imported {batch.Count} of {paths.Length}"+(cancel.IsCancellationRequested?" • Canceled":"");
         if(errors.Count>0 && !testing)MessageBox.Show(this,string.Join(Environment.NewLine,errors.Take(10)),"Files skipped • Check the format and try again");
     });
-    bool Starter=>clips.Count==1 && clips[0].Kind=="Background" && clips[0].Length==5;
+    bool Starter=>clips.Count(c=>c.Track==0)==1 && clips.Any(c=>c.Track==0 && c.Kind=="Background" && c.At==0 && c.Length==5);
+    int DefaultLane(Clip c){
+        if(c.Kind!="Audio")return 0;
+        var audio=tracks.FirstOrDefault(t=>t.Id<0 && !t.Locked);
+        return audio?.Id??(tracks.Count<20?NewTrack(true):0);
+    }
+    double Tail(int id)=>clips.Where(x=>x.Track==id).Select(x=>x.Until).DefaultIfEmpty().Max();
     void AddAgain(object sender,MouseButtonEventArgs e){
         if(ItemsControl.ContainerFromElement(Library,e.OriginalSource as DependencyObject) is ListBoxItem)AddMedia(sender,e);
     }
     void AddMedia(object sender,RoutedEventArgs e){
-        if(Library.SelectedItem is Clip c)AddClip(c,clips.Count);
+        if(Library.SelectedItem is Clip c)AddClip(c);
         else Status.Text="Select a media item first";
     }
-    void AddClip(Clip c,int index){
-        if(c.Missing || !File.Exists(c.FilePath)){Status.Text="Relink the file first";return;}
-        Remember();
-        if(Starter){clips.Clear();index=0;}
-        clips.Insert(index,c with {});
-        Select(index);
+    void AddClip(Clip c){
+        if(c.Kind=="Audio" && !tracks.Any(t=>t.Id<0 && !t.Locked) && tracks.Count<20){
+            Remember();
+            clips.Add(c with{Track=NewTrack(true),At=0});
+            Select(clips.Count-1);ProjectChanged();return;
+        }
+        int lane=DefaultLane(c);
+        PlaceClip(c,lane,Starter && lane==0?0:Tail(lane));
+    }
+    void PlaceClip(Clip c,int lane,double at){
+        if(c.Missing){Status.Text="Relink the file first";return;}
+        if(!Compatible(c,lane) || TrackBy(lane).Locked){Status.Text="Choose an unlocked track of the same type";return;}
+        var edits=clips.ToList();
+        if(Starter && lane==0 && c.Kind!="Background")edits.RemoveAll(x=>x.Track==0);
+        if(Ripple.IsChecked==true && lane==0){
+            for(int i=0;i<edits.Count;i++)
+                if(edits[i].Track==0 && edits[i].At>=at-Eps)edits[i]=edits[i] with{At=edits[i].At+c.Length};
+        }
+        edits.Add(c with{At=at,Track=lane});
+        Commit(edits,edits.Count-1);
     }
     async Task<Clip> RestoreAsset(Clip saved){
         if(saved.Kind=="Background")return saved;
@@ -167,13 +188,12 @@ public partial class Editor
     void ChangeAsset(Clip old,Clip updated){
         Remember();
         assets[assets.IndexOf(old)]=updated;
-        var pos=ProjectTime;
         for(int i=0;i<clips.Count;i++){
             var c=clips[i];
-            if(c.Id==old.Id)clips[i]=updated with {Start=c.Start,End=c.End};
+            if(c.Id==old.Id)clips[i]=updated with {Start=c.Start,End=c.End,At=c.At,Track=c.Track,Speed=c.Speed,Muted=c.Muted,Duration=c.Kind=="Image"?c.Duration:updated.Duration};
         }
         RefreshMedia();
-        if(Current?.Id==old.Id)Select(Index,pos-cuts[Index]);
+        DrawLane();UpdateInspector();RefreshPreview(true);
         if(!testing)ProjectChanged();
     }
     void RenameMedia(object sender,RoutedEventArgs e){
@@ -183,6 +203,7 @@ public partial class Editor
     }
     void DeleteMedia(object sender,RoutedEventArgs e){
         if(Library.SelectedItem is not Clip c)return;
+        if(clips.Any(x=>x.Id==c.Id && Locked(x))){Status.Text="Unlock the track first";return;}
         int count=clips.Count(x=>x.Id==c.Id);
         if(MessageBox.Show(this,$"Remove {c.Name} and {count} timeline instance(s)? The original file stays on disk.","Remove from project",MessageBoxButton.OKCancel)!=MessageBoxResult.OK)return;
         Remember();
@@ -190,7 +211,7 @@ public partial class Editor
         assets.Remove(c);
         for(int i=clips.Count-1;i>=0;i--)if(clips[i].Id==c.Id)clips.RemoveAt(i);
         RefreshMedia();
-        if(clips.Count>0)Select(0);
+        Select(clips.Count>0?0:-1);
         if(!testing)ProjectChanged();
     }
     void PreviewAsset(object sender,RoutedEventArgs e){

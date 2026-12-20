@@ -28,7 +28,7 @@
     <TextBlock Text="◩  Luma Studio" Foreground="{StaticResource Mint}" FontSize="18" FontWeight="Bold" VerticalAlignment="Center" Margin="3,0,20,0"/>
     <Button Content="New" Click="NewProject"/><Button Content="Open" Click="Open"/><Button Content="Recent" Click="Recent"/>
     <Button Content="Save" Click="SaveNow"/><Button Content="Save as…" Click="Save"/>
-    <Button DockPanel.Dock="Right" Content="Export MP4  ↗" Style="{StaticResource Primary}" Click="Export" Padding="16,7" Margin="12,3,3,3"/>
+    <Button DockPanel.Dock="Right" Content="Export  ↗" Style="{StaticResource Primary}" Click="Export" Padding="16,7" Margin="12,3,3,3"/>
     <Button DockPanel.Dock="Right" Content="Redo" Click="Redo"/><Button DockPanel.Dock="Right" Content="Undo" Click="Undo"/>
     <Grid Margin="12,0">
      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -38,7 +38,7 @@
    </DockPanel>
   </Border>
   <Grid>
-   <Grid.RowDefinitions><RowDefinition MinHeight="245"/><RowDefinition Height="4"/><RowDefinition x:Name="TimelineRow" Height="232" MinHeight="216"/></Grid.RowDefinitions>
+   <Grid.RowDefinitions><RowDefinition MinHeight="245"/><RowDefinition Height="4"/><RowDefinition x:Name="TimelineRow" Height="285" MinHeight="185"/></Grid.RowDefinitions>
    <Grid>
     <Grid.ColumnDefinitions><ColumnDefinition x:Name="MediaColumn" Width="254" MinWidth="208" MaxWidth="420"/><ColumnDefinition Width="4"/><ColumnDefinition MinWidth="380"/><ColumnDefinition Width="4"/><ColumnDefinition x:Name="InspectorColumn" Width="206" MinWidth="172" MaxWidth="310"/></Grid.ColumnDefinitions>
     <Border x:Name="MediaPanel" Background="#192C37" Padding="11">
@@ -87,12 +87,10 @@
      </DockPanel>
      <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,8,0,0">
       <TextBlock x:Name="Time" VerticalAlignment="Center" Text="0:00.0" FontFamily="Consolas"/>
-      <Button x:Name="PlayButton" Content="▶" Click="Play" ToolTip="Play or pause (Space)" Style="{StaticResource Primary}" FontSize="17" Padding="15,6" Margin="12,1"/>
-      <TextBlock x:Name="Total" VerticalAlignment="Center" Text="0:00.0" Foreground="{StaticResource Muted}" FontFamily="Consolas"/>
+      <Button Content="−1f" Click="PreviousFrame"/><Button x:Name="PlayButton" Content="▶" Click="Play" ToolTip="Play or pause (Space)" Style="{StaticResource Primary}" FontSize="17" Padding="15,6" Margin="12,1"/>
+      <Button Content="+1f" Click="NextFrame"/><Button Content="⛶" Click="Fullscreen" ToolTip="Fullscreen (F11)"/><TextBlock x:Name="Total" VerticalAlignment="Center" Text="0:00.0" Foreground="{StaticResource Muted}" FontFamily="Consolas"/>
      </StackPanel>
      <Viewbox Stretch="Uniform"><Grid x:Name="Stage" Width="1280" Height="720" Background="#091218" ClipToBounds="True">
-      <MediaElement x:Name="Screen" LoadedBehavior="Manual" UnloadedBehavior="Close" ScrubbingEnabled="True" MediaOpened="Opened" MediaEnded="Ended" MediaFailed="Failed" Stretch="Uniform"/>
-      <Image x:Name="Still" Stretch="Uniform"/>
       <TextBlock x:Name="Welcome" Text="Import media to start editing" Foreground="#B8CBD4" FontSize="32" HorizontalAlignment="Center" VerticalAlignment="Center"/>
      </Grid></Viewbox>
     </DockPanel>
@@ -108,6 +106,13 @@
        <Button Content="Background color" Click="BackgroundClick"/>
        <Border Height="1" Background="#3A505D" Margin="3,13"/>
        <TextBlock Text="Clip timing" Style="{StaticResource Section}"/>
+       <TextBlock Text="Position • Duration (seconds)" Style="{StaticResource Note}"/>
+       <UniformGrid Rows="1"><TextBox x:Name="Place" Margin="3" Padding="4"/><TextBox x:Name="Span" Margin="3" Padding="4"/></UniformGrid>
+       <TextBlock Text="Source in • Out (seconds)" Style="{StaticResource Note}"/>
+       <UniformGrid Rows="1"><TextBox x:Name="InBox" Margin="3" Padding="4"/><TextBox x:Name="OutBox" Margin="3" Padding="4"/></UniformGrid>
+       <TextBlock Text="Playback speed" Style="{StaticResource Note}"/>
+       <UniformGrid Rows="1"><ComboBox x:Name="Rate" Margin="3" VerticalContentAlignment="Center" ToolTip="Changing speed can change audio pitch"/><Button Content="Apply" Click="ApplyTiming"/></UniformGrid>
+       <Button x:Name="ClipSound" Click="MuteClip" Content="Mute clip"/>
        <UniformGrid Rows="1"><Button Content="Set start" Padding="3,7" Click="TrimStart"/><Button Content="Set end" Padding="3,7" Click="TrimEnd"/></UniformGrid>
        <Button Content="Reset trim" Click="Reset"/>
        <TextBlock Style="{StaticResource Note}" Text="Move the playhead to set a boundary, or drag either edge of the selected clip."/>
@@ -121,15 +126,21 @@
    <Border Grid.Row="2" Background="#172934" Padding="11,5">
     <DockPanel>
      <DockPanel DockPanel.Dock="Top">
-      <TextBlock Text="Timeline" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="6,0,19,0"/>
+      <Button Content="＋ Track" Click="AddTrack" Style="{StaticResource Primary}"/><Button Content="Scenes" Click="Scenes"/>
+      <CheckBox x:Name="Snap" Content="Snap" IsChecked="True" Foreground="White" Margin="8" VerticalAlignment="Center"/>
+      <CheckBox x:Name="Ripple" Content="Ripple" Foreground="White" Margin="8" VerticalAlignment="Center" ToolTip="Shift later main clips after trims, speed changes, insertions and deletions"/>
       <Button Content="＋ Media" Click="Import"/><Button Content="Split" Click="Split" ToolTip="S"/><Button Content="Duplicate" Click="Duplicate"/><Button Content="Remove" Click="Remove" Foreground="#FFB49F" ToolTip="Delete"/>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
        <Button Content="−" Click="Less"/><Slider x:Name="Zoom" Width="120" Minimum="-6" Maximum="4" Value="0" VerticalAlignment="Center" AutomationProperties.Name="Timeline zoom"/><Button Content="＋" Click="More"/><Button Content="Fit" Click="Fit"/>
       </StackPanel>
      </DockPanel>
-     <ScrollViewer x:Name="Rail" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" PanningMode="HorizontalOnly" Margin="3,5" Background="#13242E">
-      <Canvas x:Name="Lane" Background="Transparent" Height="130" VerticalAlignment="Center"/>
-     </ScrollViewer>
+     <Grid Margin="3,4" Background="#10212B">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="151"/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <Grid ClipToBounds="True"><Canvas x:Name="Labels" Background="#182F3C"/></Grid>
+      <ScrollViewer Grid.Column="1" x:Name="Rail" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+       <Canvas x:Name="Lane" Background="Transparent" VerticalAlignment="Top"/>
+      </ScrollViewer>
+     </Grid>
     </DockPanel>
    </Border>
   </Grid>
