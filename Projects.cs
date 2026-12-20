@@ -1,0 +1,348 @@
+﻿using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Text.Json;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Microsoft.Win32;
+namespace Luma;
+public partial class Editor
+{
+    string projectName="Untitled video",background="#101820";
+    int projectWidth=1920,projectHeight=1080;
+    string? projectPath;
+    string projectId=Guid.NewGuid().ToString("N");
+    long revision;
+    DateTime diskVersion;
+    bool dirty,initializedProjects;
+    readonly DispatcherTimer autosave=new(){Interval=TimeSpan.FromMilliseconds(750)};
+    static string DataDir=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"LumaStudio");
+    static string RecentPath=>Path.Combine(DataDir,"recent.json");
+    string recoveryPath=Path.Combine(DataDir,Guid.NewGuid()+".recovery");
+    sealed record SavedProject(string Id,long Revision,string Name,string Background,int Width,int Height,List<Clip> Media,List<Clip> Timeline,int SchemaVersion=1);
+    SavedProject Snapshot()=>new(projectId,revision+1,projectName,background,projectWidth,projectHeight,assets.ToList(),clips.ToList());
+    static void AtomicWrite<T>(string path,T data){
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+        try{
+            using(var f=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+                JsonSerializer.Serialize(f,data,new JsonSerializerOptions{IgnoreReadOnlyProperties=true});
+                f.Flush(true);
+            }
+            File.Move(temp,path,true);
+        }finally{if(File.Exists(temp))File.Delete(temp);}
+    }
+    static SavedProject ReadProject(string path){
+        string text=File.ReadAllText(path);
+        if(text.TrimStart().StartsWith("[")){
+            var old=JsonSerializer.Deserialize<List<Clip>>(text)??throw new InvalidDataException();
+            var library=old.DistinctBy(c=>c.FilePath,StringComparer.OrdinalIgnoreCase).Select(c=>c with{Start=0,End=c.Duration}).ToList();
+            return new(Guid.NewGuid().ToString("N"),0,Path.GetFileNameWithoutExtension(path),"#101820",1920,1080,library,old);
+        }
+        var doc=JsonSerializer.Deserialize<SavedProject>(text)??throw new InvalidDataException();
+        if(doc.SchemaVersion!=1 || doc.Media==null || doc.Timeline==null || doc.Name==null ||
+           (doc.Width,doc.Height) is not ((1920,1080) or (1080,1920) or (1080,1080)) ||
+           doc.Background==null || !System.Text.RegularExpressions.Regex.IsMatch(doc.Background,"^#[a-fA-F0-9]{6}$"))
+            throw new InvalidDataException("Unsupported or invalid Luma project.");
+        return doc;
+    }
+    async Task<(List<Clip> media,List<Clip> timeline)> ResolveProject(SavedProject doc){
+        var media=new List<Clip>();
+        var timeline=new List<Clip>();
+        var byPath=new Dictionary<string,Clip>(StringComparer.OrdinalIgnoreCase);
+        foreach(var c in doc.Media){
+            if(c.Kind=="Background")continue;
+            var item=await RestoreAsset(c);
+            byPath[c.FilePath]=item;
+            media.Add(item);
+        }
+        foreach(var c in doc.Timeline){
+            if(c.Start<0 || c.End<=c.Start || c.End>c.Duration+.01)throw new InvalidDataException("Invalid clip timing.");
+            if(c.Kind=="Background"){timeline.Add(c);continue;}
+            if(!byPath.TryGetValue(c.FilePath,out var item))throw new InvalidDataException("Missing media reference.");
+            timeline.Add(item with {Start=c.Start,End=c.End});
+        }
+        return (media,timeline);
+    }
+    async Task<bool> CheckProjects(string folder){
+        var file=Path.Combine(folder,"roundtrip-"+Guid.NewGuid()+".luma");
+        var doc=Snapshot();
+        AtomicWrite(file,doc);
+        var read=ReadProject(file);
+        var restored=await ResolveProject(read);
+        var legacy=Path.Combine(folder,"legacy.luma");
+        AtomicWrite(legacy,new[]{clips[0],clips[0] with {Id=Guid.NewGuid().ToString("N")}});
+        var old=await ResolveProject(ReadProject(legacy));
+        if(old.media.Count!=1 || old.timeline.Any(c=>c.Id!=old.media[0].Id))return false;
+        return read.Name==projectName && read.Width==projectWidth && restored.media.Count==assets.Count &&
+            restored.timeline.Select(c=>(c.FilePath,c.Start,c.End)).SequenceEqual(clips.Select(c=>(c.FilePath,c.Start,c.End)));
+    }
+    async Task<bool> CheckRecovery(string folder){
+        if(!testing)throw new InvalidOperationException();
+        recoveryPath=Path.Combine(folder,"test.recovery");
+        initializedProjects=true;
+        autosave.Tick+=(_,_)=>{autosave.Stop();if(dirty)Persist(false);};
+        projectName="Recovery test";
+        ProjectChanged();
+        await Task.Delay(1100);
+        if(!dirty || !File.Exists(recoveryPath) || ReadProject(recoveryPath).Name!=projectName)return false;
+        projectPath=Path.Combine(folder,"autosave-"+Guid.NewGuid()+".luma");
+        diskVersion=File.GetLastWriteTimeUtc(projectPath);
+        projectName="Saved test";
+        ProjectChanged();
+        await Task.Delay(1100);
+        if(dirty || File.Exists(recoveryPath) || ReadProject(projectPath).Name!=projectName)return false;
+        File.SetLastWriteTimeUtc(projectPath,diskVersion.AddMinutes(-10));
+        projectName="Conflict test";
+        if(Persist(false) || !dirty || ReadProject(projectPath).Name!="Saved test")return false;
+        return ReadProject(recoveryPath).Name==projectName;
+    }
+    static List<string> RecentFiles(){
+        try{return JsonSerializer.Deserialize<List<string>>(File.ReadAllText(RecentPath))??new();}
+        catch{return new();}
+    }
+    static void TrackRecent(string path,bool add=true){
+        var paths=RecentFiles();
+        paths.RemoveAll(p=>string.Equals(p,path,StringComparison.OrdinalIgnoreCase));
+        if(add)paths.Add(path);
+        AtomicWrite(RecentPath,paths.OrderByDescending(File.GetLastWriteTimeUtc).Take(30).ToList());
+    }
+    void ForgetRecovery(){
+        try{File.Delete(recoveryPath);}catch(Exception ex){Status.Text=ex.Message;}
+    }
+    void InitProjects(){
+        initializedProjects=true;
+        ProjectName.Text=projectName; Title=projectName+" — Luma Studio R1";
+        SaveState.Text="Not saved";
+        autosave.Tick+=(_,_)=>{autosave.Stop();if(dirty)Persist(false);};
+        Closing+=(_,args)=>{
+            if(!Workspace.IsEnabled || !CanLeave())args.Cancel=true;
+            else ForgetRecovery();
+        };
+        Loaded+=async (_,_)=>{
+            try{
+                if(!Directory.Exists(DataDir))return;
+                foreach(string item in Directory.GetFiles(DataDir,"*.recovery").OrderByDescending(File.GetLastWriteTimeUtc)){
+                    var doc=ReadProject(item);
+                    var choice=MessageBox.Show(this,"Recover "+doc.Name+"? Choose No to discard this backup or Cancel to keep it for later.","Recover project",MessageBoxButton.YesNoCancel,MessageBoxImage.Question,MessageBoxResult.Cancel);
+                    if(choice==MessageBoxResult.Cancel)return;
+                    if(choice==MessageBoxResult.No){File.Delete(item);continue;}
+                    await Run(async ()=>{
+                        var data=await ResolveProject(doc);
+                        SetProject(doc,null,data.media,data.timeline);
+                        File.Move(item,recoveryPath,true);
+                        ProjectChanged();
+                    });
+                    return;
+                }
+            }catch(Exception ex){Status.Text="Recovery failed: "+ex.Message;}
+        };
+    }
+    void ProjectChanged(){
+        ProjectName.Text=projectName; Title=projectName+" — Luma Studio R1";
+        if(!initializedProjects)return;
+        dirty=true;
+        SaveState.Text="Unsaved changes";
+        autosave.Stop();
+        autosave.Start();
+    }
+    bool Persist(bool interactive){
+        try{
+            var data=Snapshot();
+            if(projectPath==null){
+                AtomicWrite(recoveryPath,data);
+                SaveState.Text="Recovery saved · Ctrl+S";
+                return false;
+            }
+            if(File.GetLastWriteTimeUtc(projectPath)!=diskVersion)
+                throw new IOException("Project changed on disk. Use Save As to keep your edits.");
+            SaveState.Text="Saving…";
+            AtomicWrite(projectPath,data);
+            diskVersion=File.GetLastWriteTimeUtc(projectPath);
+            revision=data.Revision;
+            dirty=false;
+            ForgetRecovery();
+            SaveState.Text="Saved";
+            try{if(!testing)TrackRecent(projectPath);}catch(Exception ex){Status.Text=ex.Message;}
+            return true;
+        }catch(Exception ex){
+            dirty=true;
+            SaveState.Text="Save failed · Ctrl+S to retry";
+            Status.Text=ex.Message;
+            try{AtomicWrite(recoveryPath,Snapshot());}catch{SaveState.Text="Backup failed · Save As";}
+            if(interactive)MessageBox.Show(this,ex.Message,"Save failed");
+            return false;
+        }
+    }
+    SaveFileDialog Destination(string name){
+        var d=new SaveFileDialog{Filter="Luma project|*.luma",DefaultExt=".luma",FileName=string.Concat(name.Select(c=>Path.GetInvalidFileNameChars().Contains(c)?'_':c))};
+        d.FileOk+=(_,e)=>{
+            if(!d.FileName.EndsWith(".luma",StringComparison.OrdinalIgnoreCase)){
+                e.Cancel=true;
+                MessageBox.Show("Choose a filename ending in .luma.","Save project");
+            }
+        };
+        return d;
+    }
+    bool SaveProject(bool copy){
+        if(!copy && projectPath!=null){autosave.Stop();return Persist(true);}
+        var dlg=Destination(projectName);
+        if(dlg.ShowDialog(this)!=true)return false;
+        autosave.Stop();
+        var old=(projectPath,projectId,diskVersion);
+        if(projectPath!=null && !string.Equals(projectPath,dlg.FileName,StringComparison.OrdinalIgnoreCase))projectId=Guid.NewGuid().ToString("N");
+        projectPath=dlg.FileName;
+        diskVersion=File.GetLastWriteTimeUtc(projectPath);
+        if(Persist(true))return true;
+        (projectPath,projectId,diskVersion)=old;
+        return false;
+    }
+    bool CanLeave(){
+        if(!dirty)return true;
+        var answer=MessageBox.Show(this,"Save changes to "+projectName+" before continuing?","Unsaved changes",MessageBoxButton.YesNoCancel,MessageBoxImage.Question,MessageBoxResult.Yes);
+        return answer==MessageBoxResult.No || (answer==MessageBoxResult.Yes && SaveProject(false));
+    }
+    void SaveNow(object sender,RoutedEventArgs e)=>SaveProject(false);
+    void Save(object sender,RoutedEventArgs e)=>SaveProject(true);
+    void SetProject(SavedProject doc,string? path,List<Clip> media,List<Clip> timeline){
+        autosave.Stop();
+        ForgetRecovery();
+        projectPath=path;
+        diskVersion=path==null?default:File.GetLastWriteTimeUtc(path);
+        projectId=doc.Id;
+        revision=doc.Revision;
+        projectName=doc.Name;
+        background=doc.Background;
+        projectWidth=doc.Width;projectHeight=doc.Height;
+        ApplyProject(media,timeline);
+        UpdateStage();
+        ProjectName.Text=projectName; Title=projectName+" — Luma Studio R1";
+        dirty=false;
+        SaveState.Text=path==null?"Not saved":"Saved";
+        if(path!=null && !testing)try{TrackRecent(path);}catch(Exception ex){Status.Text=ex.Message;}
+    }
+    async Task OpenPath(string path){
+        if(!CanLeave())return;
+        await Run(async ()=>{
+            Status.Text="Opening project…";
+            var doc=ReadProject(path);
+            var data=await ResolveProject(doc);
+            SetProject(doc,path,data.media,data.timeline);
+            Status.Text=data.media.Any(c=>c.Missing)?"Select missing media and choose Relink":"Project opened";
+        });
+    }
+    async void Open(object sender,RoutedEventArgs e){
+        var d=new OpenFileDialog{Filter="Luma project|*.luma"};
+        if(d.ShowDialog(this)==true)await OpenPath(d.FileName);
+    }
+    Window PanelDialog(string title,out StackPanel body,double width=420){
+        Pause();
+        body=new StackPanel{Margin=new Thickness(22)};
+        body.Children.Add(new TextBlock{Text=title,FontSize=20,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,0,0,12)});
+        return new Window{Owner=this,Title=title,WindowStartupLocation=WindowStartupLocation.CenterOwner,
+            Width=width,SizeToContent=SizeToContent.Height,ResizeMode=ResizeMode.NoResize,
+            Background=ColorOf("#192C37"),Foreground=Brushes.White,Content=body};
+    }
+    Button AddAction(Panel panel,string label,Action callback){
+        var button=new Button{Style=(Style)FindResource(typeof(Button)),Content=label,Margin=new Thickness(3),Padding=new Thickness(10,6,10,6)};
+        button.Click+=(_,_)=>callback();
+        panel.Children.Add(button);
+        return button;
+    }
+    void NewProject(object sender,RoutedEventArgs e)=>NameDialog(true);
+    void Rename(object sender,RoutedEventArgs e)=>NameDialog(false);
+    void NameDialog(bool create){
+        var dialog=PanelDialog(create?"New project":"Rename project",out var body);
+        var name=new TextBox{Text=create?"Untitled video":projectName,Padding=new Thickness(8),MaxLength=120};
+        body.Children.Add(name);
+        var sizes=new ComboBox{ItemsSource=new[]{"Landscape    16:9     1920 × 1080","Portrait          9:16     1080 × 1920","Square            1:1     1080 × 1080"},SelectedIndex=0,Margin=new Thickness(0,10,0,10),Padding=new Thickness(8)};
+        if(create)body.Children.Add(sizes);
+        AddAction(body,create?"Choose location…":"Rename",()=>dialog.DialogResult=true).IsDefault=true;
+        AddAction(body,"Cancel",()=>dialog.DialogResult=false).IsCancel=true;
+        dialog.Loaded+=(_,_)=>{name.Focus();name.SelectAll();};
+        if(dialog.ShowDialog()!=true)return;
+        string title=string.IsNullOrWhiteSpace(name.Text)?"Untitled video":name.Text.Trim();
+        if(!create){if(projectName!=title){Remember();projectName=title;ProjectChanged();}return;}
+        if(!CanLeave())return;
+        var save=Destination(title);
+        if(save.ShowDialog(this)!=true)return;
+        var doc=new SavedProject(Guid.NewGuid().ToString("N"),1,title,"#101820",sizes.SelectedIndex==0?1920:1080,sizes.SelectedIndex==1?1920:1080,[],[BlankScene()]);
+        try{AtomicWrite(save.FileName,doc);SetProject(doc,save.FileName,doc.Media,doc.Timeline);}
+        catch(Exception ex){MessageBox.Show(this,ex.Message,"Create failed");}
+    }
+    void BackgroundClick(object sender,RoutedEventArgs e){
+        var dialog=PanelDialog("Background color",out var body);
+        var box=new TextBox{Text=background,Padding=new Thickness(8)};
+        var swatches=new WrapPanel();
+        body.Children.Add(swatches);
+        foreach(string hex in new[]{"#101820","#000000","#FFFFFF","#285C66","#FD8D74","#99EBD0","#8756D4","#F0C35A"}){
+            var swatch=AddAction(swatches,"",()=>box.Text=hex);
+            swatch.Width=38;swatch.Height=38;swatch.Background=new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));swatch.ToolTip=hex;
+        }
+        body.Children.Add(box);
+        AddAction(body,"Apply",()=>{
+            if(System.Text.RegularExpressions.Regex.IsMatch(box.Text,"^#[a-fA-F0-9]{6}$"))dialog.DialogResult=true;
+            else MessageBox.Show(dialog,"Enter a color such as #FFFFFF.");
+        }).IsDefault=true;
+        AddAction(body,"Cancel",()=>dialog.DialogResult=false).IsCancel=true;
+        if(dialog.ShowDialog()!=true || background==box.Text)return;
+        Remember();background=box.Text;UpdateStage();ProjectChanged();
+    }
+    async void Recent(object sender,RoutedEventArgs e){
+        var dialog=PanelDialog("Recent projects",out var body,650);
+        var list=new ListBox{Height=240};
+        body.Children.Add(list);
+        var actions=new WrapPanel();
+        body.Children.Add(actions);
+        string? chosen=null;
+        void Refresh(){
+            list.Items.Clear();
+            foreach(var path in RecentFiles()){
+                string title=Path.GetFileNameWithoutExtension(path),date="Missing";
+                if(File.Exists(path)){
+                    try{title=ReadProject(path).Name;date=File.GetLastWriteTime(path).ToString("g");}
+                    catch{date="Cannot read";}
+                }
+                list.Items.Add(new ListBoxItem{Content=title+"     "+date+Environment.NewLine+path,Tag=path,Padding=new Thickness(6)});
+            }
+            if(list.Items.Count>0)list.SelectedIndex=0;
+        }
+        string? SelectedPath()=>list.SelectedItem is ListBoxItem item?item.Tag as string:null;
+        void Choose(){
+            if(SelectedPath() is not string path)return;
+            if(!File.Exists(path)){MessageBox.Show(dialog,"File missing. Choose Browse to locate it.");return;}
+            chosen=path;dialog.DialogResult=true;
+        }
+        Refresh();
+        list.MouseDoubleClick+=(_,_)=>Choose();
+        AddAction(actions,"Open",Choose);
+        AddAction(actions,"Browse…",()=>dialog.DialogResult=true);
+        AddAction(actions,"Duplicate",()=>{
+            if(SelectedPath() is not string path)return;
+            try{
+                var doc=ReadProject(path);
+                var save=Destination(doc.Name+" copy");
+                if(save.ShowDialog(dialog)!=true)return;
+                if(File.Exists(save.FileName)){MessageBox.Show(dialog,"Choose an unused filename.");return;}
+                AtomicWrite(save.FileName,doc with{Id=Guid.NewGuid().ToString("N"),Revision=1,Name=doc.Name+" copy"});
+                TrackRecent(save.FileName);Refresh();
+            }catch(Exception ex){MessageBox.Show(dialog,ex.Message);}
+        });
+        AddAction(actions,"Delete…",()=>{
+            if(SelectedPath() is not string path)return;
+            if(string.Equals(path,projectPath,StringComparison.OrdinalIgnoreCase)){MessageBox.Show(dialog,"Open another project before deleting this one.");return;}
+            if(MessageBox.Show(dialog,"Delete this project file permanently? Original media will be kept."+Environment.NewLine+path,"Delete project",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            try{
+                if(!path.EndsWith(".luma",StringComparison.OrdinalIgnoreCase))throw new InvalidDataException();
+                if(File.Exists(path)){ReadProject(path);File.Delete(path);}
+                TrackRecent(path,false);Refresh();
+            }catch(Exception ex){MessageBox.Show(dialog,ex.Message);}
+        });
+        AddAction(actions,"Close",()=>dialog.DialogResult=false).IsCancel=true;
+        if(dialog.ShowDialog()==true){if(chosen!=null)await OpenPath(chosen);else Open(sender,e);}
+    }
+}

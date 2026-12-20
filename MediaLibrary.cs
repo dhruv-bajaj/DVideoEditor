@@ -1,0 +1,212 @@
+﻿using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using Microsoft.Win32;
+
+namespace Luma;
+
+public partial class Editor
+{
+    const string MediaTypes="Supported media|*.mp4;*.mov;*.m4v;*.wmv;*.avi;*.mkv;*.webm;*.jpg;*.jpeg;*.png;*.webp;*.wav;*.mp3;*.m4a;*.aac;*.flac|All files|*.*";
+    CancellationTokenSource? importing;
+    Point? grab;
+    public static readonly DependencyProperty ThumbnailVisibilityProperty=DependencyProperty.Register(
+        nameof(ThumbnailVisibility),typeof(Visibility),typeof(Editor),new PropertyMetadata(Visibility.Visible));
+    public Visibility ThumbnailVisibility {
+        get=>(Visibility)GetValue(ThumbnailVisibilityProperty);
+        set=>SetValue(ThumbnailVisibilityProperty,value);
+    }
+    void ToggleList(object sender,RoutedEventArgs e){
+        ThumbnailVisibility=ThumbnailVisibility==Visibility.Visible?Visibility.Collapsed:Visibility.Visible;
+        Compact.Content=ThumbnailVisibility==Visibility.Visible?"List":"Cards";
+    }
+    void SetupLibrary(){
+        SearchBox.TextChanged+=(_,_)=>RefreshMedia();
+        FilterBox.SelectionChanged+=(_,_)=>RefreshMedia();
+        Library.PreviewMouseLeftButtonDown+=(_,e)=>grab=e.GetPosition(Library);
+        Library.PreviewMouseMove+=(_,e)=>{
+            if(e.LeftButton!=MouseButtonState.Pressed || grab==null || Library.SelectedItem is not Clip c)return;
+            if((e.GetPosition(Library)-grab.Value).Length<6)return;
+            grab=null;
+            if(!c.Missing)DragDrop.DoDragDrop(Library,new DataObject("Luma.Media",c.Id),DragDropEffects.Copy);
+        };
+        Library.PreviewMouseRightButtonDown+=(_,e)=>{
+            if(ItemsControl.ContainerFromElement(Library,e.OriginalSource as DependencyObject) is ListBoxItem item)item.IsSelected=true;
+        };
+        var menu=new ContextMenu();
+        void Item(string title,RoutedEventHandler click){
+            var entry=new MenuItem{Header=title};
+            entry.Click+=click;
+            menu.Items.Add(entry);
+        }
+        Item("Preview",PreviewAsset);
+        Item("Add to timeline",AddMedia);
+        Item("Rename in library",RenameMedia);
+        Item("Relink file…",Relink);
+        Item("Remove from project",DeleteMedia);
+        Library.ContextMenu=menu;
+        Library.PreviewDragOver+=(_,e)=>{if(e.Data.GetDataPresent(DataFormats.FileDrop)){e.Effects=DragDropEffects.Copy;e.Handled=true;}};
+    }
+
+    void RefreshMedia(){
+        var query=SearchBox.Text.Trim();
+        string kind=FilterBox.SelectedIndex switch {1=>"Video",2=>"Image",3=>"Audio",_=>""};
+        var selected=Library.SelectedItem as Clip;
+        Library.ItemsSource=assets.Where(c=>(kind=="" || c.Kind==kind) &&
+            (c.Name.Contains(query,StringComparison.OrdinalIgnoreCase) ||
+             Path.GetFileName(c.FilePath).Contains(query,StringComparison.OrdinalIgnoreCase))).ToArray();
+        if(selected!=null)Library.SelectedItem=assets.Find(c=>c.Id==selected.Id);
+    }
+    async void Import(object sender,RoutedEventArgs e){
+        var d=new OpenFileDialog{Multiselect=true,Filter=MediaTypes,Title="Import media • Up to 500 MB per file"};
+        if(d.ShowDialog(this)==true)await LoadVideos(d.FileNames);
+    }
+    async void Dropped(object sender,DragEventArgs e){
+        if(!Workspace.IsEnabled)return;
+        e.Handled=true;
+        if(e.Data.GetData(DataFormats.FileDrop) is string[] files){await LoadVideos(files);return;}
+        if(e.Data.GetDataPresent("Luma.Media") && e.Data.GetData("Luma.Media") is string id &&
+           assets.Find(c=>c.Id==id) is Clip c){
+            int insert=clips.Count;
+            if(Lane.IsMouseOver && clips.Count>0){
+                double t=Seconds(e.GetPosition(Lane).X);
+                int i=At(t);
+                insert=i+(t>(cuts[i]+cuts[i+1])/2?1:0);
+            }
+            AddClip(c,insert);
+        }
+    }
+    static void CheckSize(string path){
+        if(new FileInfo(path).Length>500_000_000)throw new IOException("Exceeds 500 MB per file.");
+    }
+    Task LoadVideos(string[] paths)=>Run(async ()=>{
+        var errors=new List<string>();
+        var batch=new List<Clip>();
+        using var cancel=new CancellationTokenSource();
+        importing=cancel;
+        try{
+            for(int i=0;i<paths.Length;i++){
+                string path=paths[i];
+                Status.Text=$"Importing {i+1}/{paths.Length} • Esc cancels • {Path.GetFileName(path)}";
+                try{
+                    CheckSize(path);
+                    var found=assets.Concat(batch).FirstOrDefault(c=>!c.Missing && string.Equals(c.FilePath,path,StringComparison.OrdinalIgnoreCase));
+                    batch.Add(found??await Engine.Probe(path,cancel.Token));
+                }catch(OperationCanceledException){break;}
+                catch(Exception ex){errors.Add(Path.GetFileName(path)+" — "+ex.Message.Split('\n')[0]);}
+                if(cancel.IsCancellationRequested)break;
+            }
+        }finally{importing=null;}
+        if(batch.Count>0){
+            Remember();
+            if(Starter)clips.Clear();
+            int first=clips.Count;
+            foreach(var c in batch){
+                if(!assets.Any(a=>a.Id==c.Id))assets.Add(c);
+                clips.Add(c with {});
+            }
+            SearchBox.Clear(); FilterBox.SelectedIndex=0;
+            RefreshMedia();
+            Library.SelectedItem=batch[0];
+            Select(first);
+        }
+        Status.Text=$"Imported {batch.Count} of {paths.Length}"+(cancel.IsCancellationRequested?" • Canceled":"");
+        if(errors.Count>0 && !testing)MessageBox.Show(this,string.Join(Environment.NewLine,errors.Take(10)),"Files skipped • Check the format and try again");
+    });
+    bool Starter=>clips.Count==1 && clips[0].Kind=="Background" && clips[0].Length==5;
+    void AddAgain(object sender,MouseButtonEventArgs e){
+        if(ItemsControl.ContainerFromElement(Library,e.OriginalSource as DependencyObject) is ListBoxItem)AddMedia(sender,e);
+    }
+    void AddMedia(object sender,RoutedEventArgs e){
+        if(Library.SelectedItem is Clip c)AddClip(c,clips.Count);
+        else Status.Text="Select a media item first";
+    }
+    void AddClip(Clip c,int index){
+        if(c.Missing || !File.Exists(c.FilePath)){Status.Text="Relink the file first";return;}
+        Remember();
+        if(Starter){clips.Clear();index=0;}
+        clips.Insert(index,c with {});
+        Select(index);
+    }
+    async Task<Clip> RestoreAsset(Clip saved){
+        if(saved.Kind=="Background")return saved;
+        try{
+            if(File.Exists(saved.FilePath)){
+                var actual=await Engine.Probe(saved.FilePath);
+                if(actual.Kind==saved.Kind && actual.Duration+.001>=saved.Duration)
+                    return actual with {Id=saved.Id,DisplayName=saved.DisplayName};
+            }
+        }catch(Exception ex){System.Diagnostics.Debug.WriteLine(ex.GetType().Name);}
+        return saved with {Missing=true,Poster=null};
+    }
+    async void Relink(object sender,RoutedEventArgs e){
+        if(Library.SelectedItem is not Clip old){Status.Text="Select an item to relink";return;}
+        var d=new OpenFileDialog{Filter=MediaTypes,Title="Locate "+old.Name};
+        if(d.ShowDialog(this)!=true)return;
+        await Run(async ()=>{
+            CheckSize(d.FileName);
+            var found=await Engine.Probe(d.FileName);
+            RelinkAsset(old,found);
+        });
+    }
+    void RelinkAsset(Clip old,Clip found){
+        if(found.Kind!=old.Kind || clips.Any(c=>c.Id==old.Id && c.End>found.Duration+.001))
+            throw new IOException("Choose the same type of media, long enough for every edit.");
+        if(assets.Any(c=>c.Id!=old.Id && c.FilePath.Equals(found.FilePath,StringComparison.OrdinalIgnoreCase)))
+            throw new IOException("This file is already linked to another library item.");
+        ChangeAsset(old,found with {Id=old.Id,DisplayName=old.DisplayName});
+        Status.Text="Relinked "+found.Name;
+    }
+    void ChangeAsset(Clip old,Clip updated){
+        Remember();
+        assets[assets.IndexOf(old)]=updated;
+        var pos=ProjectTime;
+        for(int i=0;i<clips.Count;i++){
+            var c=clips[i];
+            if(c.Id==old.Id)clips[i]=updated with {Start=c.Start,End=c.End};
+        }
+        RefreshMedia();
+        if(Current?.Id==old.Id)Select(Index,pos-cuts[Index]);
+        if(!testing)ProjectChanged();
+    }
+    void RenameMedia(object sender,RoutedEventArgs e){
+        if(Library.SelectedItem is not Clip c)return;
+        string label=Microsoft.VisualBasic.Interaction.InputBox("Display name in this project","Rename media",c.Name).Trim();
+        if(label.Length>0 && label!=c.Name)ChangeAsset(c,c with {DisplayName=label});
+    }
+    void DeleteMedia(object sender,RoutedEventArgs e){
+        if(Library.SelectedItem is not Clip c)return;
+        int count=clips.Count(x=>x.Id==c.Id);
+        if(MessageBox.Show(this,$"Remove {c.Name} and {count} timeline instance(s)? The original file stays on disk.","Remove from project",MessageBoxButton.OKCancel)!=MessageBoxResult.OK)return;
+        Remember();
+        Select(-1);
+        assets.Remove(c);
+        for(int i=clips.Count-1;i>=0;i--)if(clips[i].Id==c.Id)clips.RemoveAt(i);
+        RefreshMedia();
+        if(clips.Count>0)Select(0);
+        if(!testing)ProjectChanged();
+    }
+    void PreviewAsset(object sender,RoutedEventArgs e){
+        if(Library.SelectedItem is not Clip c || c.Missing)return;
+        Pause();
+        var w=new Window{Owner=this,Title=c.Name+" • "+c.Label,Width=680,Height=420,Background=Brushes.Black,WindowStartupLocation=WindowStartupLocation.CenterOwner};
+        if(c.Kind=="Image")w.Content=new Image{Source=PreviewStill(c)};
+        else{
+            var m=new MediaElement{Source=new Uri(c.FilePath),LoadedBehavior=MediaState.Play};
+            var content=new Grid();
+            content.Children.Add(m);
+            if(c.Kind=="Audio")content.Children.Add(new TextBlock{Text="♫   "+c.Name,Foreground=Brushes.White,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center});
+            w.Content=content;
+            m.MediaEnded+=(_,_)=>w.Close();
+            m.MediaFailed+=(_,_)=>{Status.Text="Preview unavailable";w.Close();};
+        }
+        w.ShowDialog();
+    }
+}

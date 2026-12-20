@@ -21,9 +21,9 @@ public partial class Editor
         long t=(long)Math.Round(seconds*10);
         return $"{t/600}:{t/10%60:00}.{t%10}";
     }
-    readonly Border head=new(){Background=Brushes.Black,Width=2,Height=114,IsHitTestVisible=false};
-    readonly Polygon cap=new(){Fill=Brushes.Black,Points=new PointCollection{new(0,0),new(14,0),new(14,4),new(7,11),new(0,4)},IsHitTestVisible=false};
-    readonly Border guide=new(){Width=3,Height=92,Background=Brushes.DarkViolet,Visibility=Visibility.Hidden};
+    readonly Border head=new(){Background=ColorOf("#86E8CE"),Width=2,Height=114,IsHitTestVisible=false};
+    readonly Polygon cap=new(){Fill=ColorOf("#86E8CE"),Points=new PointCollection{new(0,0),new(14,0),new(14,4),new(7,11),new(0,4)},IsHitTestVisible=false};
+    readonly Border guide=new(){Width=3,Height=92,Background=ColorOf("#FF917F"),Visibility=Visibility.Hidden};
     static SolidColorBrush ColorOf(string value)=>new((Color)ColorConverter.ConvertFromString(value));
 
     void SetupTimeline()
@@ -32,6 +32,7 @@ public partial class Editor
             cuts=new double[clips.Count+1];
             for(int i=0;i<clips.Count;i++)cuts[i+1]=cuts[i]+clips[i].Length;
             Total.Text=Clock(Duration);
+            if(!restoring && !testing)ProjectChanged();
             DrawLane();
         };
         Rail.ScrollChanged+=(_,e)=>{if(e.HorizontalChange!=0 || e.ViewportWidthChange!=0)DrawLane();};
@@ -69,14 +70,14 @@ public partial class Editor
         Lane.Children.Clear();
         double left=Rail.HorizontalOffset, right=left+Rail.ViewportWidth;
         Lane.Width=Math.Max(Rail.ViewportWidth,X(Duration)+84);
-        Put(new Border{Width=Lane.Width-Pad,Height=78,CornerRadius=new(9),Background=ColorOf("#E5E8EF")},Pad,44);
+        Put(new Border{Width=Lane.Width-Pad,Height=78,CornerRadius=new(9),Background=ColorOf("#253847")},Pad,44);
         double unit=Math.Pow(10,Math.Floor(Math.Log10(110/Scale)));
         double major=new[]{1,2,5,10}.First(n=>n*unit*Scale>=110)*unit;
         double step=major/5;
         for(long n=Math.Max(0,(long)(left/Scale/step)-5);X(n*step)<right+10;n++){
             double x=X(n*step);
             Put(new Border{Width=1,Height=n%5==0?14:7,Background=ColorOf("#AEB4C6")},x,n%5==0?21:28);
-            if(n%5==0)Put(new TextBlock{Text=$"{n*step:0.##}s",Foreground=ColorOf("#545D73"),FontSize=12},x+4,14);
+            if(n%5==0)Put(new TextBlock{Text=$"{n*step:0.##}s",Foreground=ColorOf("#BDCFDA"),FontSize=12},x+4,14);
         }
         for(int i=0;i<clips.Count;i++){
             double start=X(cuts[i]),end=X(cuts[i+1]);
@@ -92,20 +93,20 @@ public partial class Editor
                 Margin=new Thickness(9,0,9,4),Padding=new Thickness(5,2,5,2),FontSize=12,
                 Foreground=Brushes.White,Background=ColorOf("#B0131728"),VerticalAlignment=VerticalAlignment.Bottom});
             bool selected=i==Index;
-            var purple=ColorOf("#8042F5");
+            var mint=ColorOf("#82EDD1");
             if(selected && width>22){
                 foreach(var align in new[]{HorizontalAlignment.Left,HorizontalAlignment.Right})
-                    strip.Children.Add(new Border{Background=purple,Width=8,HorizontalAlignment=align,
-                        Child=new Border{Background=Brushes.White,Width=2,Height=21,CornerRadius=new(1)}});
+                    strip.Children.Add(new Border{Background=mint,Width=8,HorizontalAlignment=align,
+                        Child=new Border{Background=ColorOf("#11202B"),Width=2,Height=21,CornerRadius=new(1)}});
             }
-            Put(new Border{Width=width,Height=78,Background=ColorOf("#33374C"),Child=strip,
-                BorderThickness=new(selected?3:1),BorderBrush=selected?purple:Brushes.White,
+            Put(new Border{Width=width,Height=78,Background=ColorOf(c.Missing?"#833F48":c.Kind=="Background"?background:c.Kind=="Audio"?"#245E57":"#33374C"),Child=strip,
+                BorderThickness=new(selected?3:1),BorderBrush=selected?mint:ColorOf("#58707B"),
                 CornerRadius=new(7),ToolTip=c.Name+"  ·  "+c.Label},start,44);
         }
         double add=X(Duration)+9;
-        Put(new Border{Width=54,Height=54,Background=ColorOf("#D0D5E0"),CornerRadius=new(9),
+        Put(new Border{Width=54,Height=54,Background=ColorOf("#405866"),CornerRadius=new(9),
             Child=new TextBlock{Text="＋",FontSize=26,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}},add,56);
-        if(clips.Count==0)Put(new TextBlock{Text="Add video or drag and drop media",FontWeight=FontWeights.SemiBold,Foreground=ColorOf("#485165")},add+66,73);
+        if(clips.Count==0)Put(new TextBlock{Text="Import media or drop files here",FontWeight=FontWeights.SemiBold,Foreground=ColorOf("#CADDE6")},add+66,73);
         Put(guide,marker,35);
         Put(head,0,10);
         Put(cap,0,3);
@@ -132,7 +133,7 @@ public partial class Editor
         int i=At(t);
         if(i!=Index){ Select(i,t-cuts[i]);return; }
         sourceTime=clips[i].Start+t-cuts[i];
-        if(ready)Screen.Position=TimeSpan.FromSeconds(sourceTime);
+        if(ready && !staticFrame)Screen.Position=TimeSpan.FromSeconds(sourceTime);
         ShowHead(true);
     }
 
@@ -186,7 +187,7 @@ public partial class Editor
             pending=Trim(c,delta,start);
             marker=X(start?cuts[Index]+pending.Start-c.Start:cuts[Index]+pending.Length);
             Status.Text=$"Trim   {pending.Start:0.00} – {pending.End:0.00} s    ·    {pending.Length:0.00} s";
-            if(ready)Screen.Position=TimeSpan.FromSeconds(start?pending.Start:pending.End);
+            if(ready && !staticFrame)Screen.Position=TimeSpan.FromSeconds(start?pending.Start:pending.End);
         }
         Canvas.SetLeft(guide,Math.Max(0,marker));
         guide.Visibility=Visibility.Visible;
