@@ -1,0 +1,87 @@
+﻿<Window x:Class="Luma.Editor" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Luma Studio" Width="1240" Height="820" MinWidth="980" MinHeight="680" WindowStartupLocation="CenterScreen" Background="#F3F4F8" Foreground="#202335" FontFamily="Segoe UI" FontSize="14" AllowDrop="True" Drop="Dropped" PreviewKeyDown="Keys">
+<Window.Resources>
+ <Style TargetType="Button">
+  <Setter Property="Background" Value="#ECEEF6"/><Setter Property="Foreground" Value="#292C40"/>
+  <Setter Property="Margin" Value="3"/><Setter Property="Padding" Value="13,8"/><Setter Property="FontWeight" Value="SemiBold"/>
+  <Setter Property="Cursor" Value="Hand"/>
+  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+   <Border Background="{TemplateBinding Background}" CornerRadius="7" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+   <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value=".78"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".4"/></Trigger></ControlTemplate.Triggers>
+  </ControlTemplate></Setter.Value></Setter>
+ </Style>
+ <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Background" Value="#6845E9"/><Setter Property="Foreground" Value="White"/></Style>
+ <DataTemplate x:Key="Tile">
+  <StackPanel Width="154" Margin="4">
+   <Border CornerRadius="5" Background="#181925" Height="78"><Image Source="{Binding Poster}" Stretch="Uniform"/></Border>
+   <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" Margin="0,3,0,0" FontSize="13"/>
+   <TextBlock Text="{Binding Label}" FontSize="12" Foreground="#626880"/>
+  </StackPanel>
+ </DataTemplate>
+ <Style TargetType="ListBox"><Setter Property="BorderThickness" Value="0"/><Setter Property="ItemTemplate" Value="{StaticResource Tile}"/>
+ <Setter Property="ItemContainerStyle"><Setter.Value><Style TargetType="ListBoxItem">
+ <Setter Property="Margin" Value="3"/><Setter Property="Cursor" Value="Hand"/>
+ <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><Border x:Name="Frame" BorderThickness="2" CornerRadius="8" BorderBrush="Transparent" Background="#F4F5FA"><ContentPresenter/></Border>
+ <ControlTemplate.Triggers><Trigger Property="IsSelected" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="#714CF6"/><Setter TargetName="Frame" Property="Background" Value="#EDE8FF"/></Trigger></ControlTemplate.Triggers>
+ </ControlTemplate></Setter.Value></Setter></Style></Setter.Value></Setter></Style>
+</Window.Resources>
+<DockPanel x:Name="Workspace">
+ <Border DockPanel.Dock="Top" Background="#212137" Padding="16,9">
+ <DockPanel>
+ <Button DockPanel.Dock="Right" Content="Export MP4  ↗" Click="Export" Style="{StaticResource Primary}"/>
+ <TextBlock Text="◩  Luma Studio" Foreground="White" FontSize="21" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,28,0"/>
+ <Button Content="Open project" Click="Open"/><Button Content="Save as…" Click="Save"/>
+ <TextBlock x:Name="Status" Foreground="#D4CCFF" VerticalAlignment="Center" Margin="16,0" TextTrimming="CharacterEllipsis" Text="Ready"/>
+ </DockPanel></Border>
+ <Border DockPanel.Dock="Left" Width="224" Background="White" Padding="14">
+ <DockPanel><TextBlock DockPanel.Dock="Top" Text="Media" FontWeight="SemiBold" FontSize="19" Margin="3,0,0,10"/>
+ <Button DockPanel.Dock="Top" Content="＋  Import video" Click="Import" Style="{StaticResource Primary}"/>
+ <TextBlock DockPanel.Dock="Top" Text="Drop files here or double-click a clip to add it again." TextWrapping="Wrap" Margin="4,9" FontSize="12" Foreground="#626880"/>
+ <ListBox x:Name="Library" MouseDoubleClick="AddAgain" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/></DockPanel></Border>
+ <Border DockPanel.Dock="Bottom" BorderBrush="#D9DCE6" BorderThickness="0,1,0,0" Padding="14,4">
+  <StackPanel>
+   <Grid>
+    <StackPanel Orientation="Horizontal">
+     <Button Content="＋ Media" Click="Import" Background="White"/>
+     <Button Content="Split" Click="Split" ToolTip="S"/>
+     <Button Content="Duplicate" Click="Duplicate"/>
+     <Button Content="Remove" Click="Remove" ToolTip="Delete"/>
+    </StackPanel>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+     <Button Content="−" Click="Less"/>
+     <Slider x:Name="Zoom" Width="112" Minimum="-6" Maximum="4" Value="0" VerticalAlignment="Center"/>
+     <Button Content="＋" Click="More"/>
+     <Button Content="Fit" Click="Fit" Background="White"/>
+    </StackPanel>
+   </Grid>
+   <ScrollViewer x:Name="Rail" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Height="150" PanningMode="HorizontalOnly">
+    <Canvas x:Name="Lane" Background="Transparent" Height="130" VerticalAlignment="Top"/>
+   </ScrollViewer>
+  </StackPanel>
+ </Border>
+ <DockPanel Margin="18,12">
+ <Grid DockPanel.Dock="Bottom" Margin="0,10,0,0">
+  <StackPanel Orientation="Horizontal">
+   <Button Content="←" Click="LeftClip" ToolTip="Move clip left" Background="White"/>
+   <Button Content="→" Click="RightClip" ToolTip="Move clip right" Background="White"/>
+  </StackPanel>
+  <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+   <TextBlock x:Name="Time" VerticalAlignment="Center" FontWeight="SemiBold" Text="0:00.0"/>
+   <Button x:Name="PlayButton" Content="▶" Width="44" Height="44" FontSize="18" Background="White" Click="Play" ToolTip="Play or pause (Space)" Margin="12,2">
+    <Button.Template><ControlTemplate TargetType="Button"><Border CornerRadius="22" Background="White"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border></ControlTemplate></Button.Template>
+   </Button>
+   <TextBlock x:Name="Total" VerticalAlignment="Center" Foreground="#636B80" Text="0:00.0"/>
+  </StackPanel>
+  <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+   <Button Content="Set start" Click="TrimStart" Padding="7,5"/>
+   <Button Content="Set end" Click="TrimEnd" Padding="7,5"/>
+   <Button Content="Reset trim" Click="Reset" Padding="7,5" Background="White"/>
+  </StackPanel>
+ </Grid>
+ <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10"><TextBlock DockPanel.Dock="Right" Text="16 : 9    •    1080p" Foreground="#656981"/><TextBlock x:Name="Caption" Text="Preview" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/></DockPanel>
+ <Grid><Viewbox Stretch="Uniform"><Grid Width="1280" Height="720" Background="#141521">
+ <TextBlock x:Name="Welcome" Text="Your preview will appear here" Foreground="#ACADC3" FontSize="26" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+ <MediaElement x:Name="Screen" LoadedBehavior="Manual" UnloadedBehavior="Close" ScrubbingEnabled="True" MediaOpened="Opened" MediaEnded="Ended" MediaFailed="Failed" Stretch="Uniform"/>
+ </Grid></Viewbox></Grid>
+ </DockPanel>
+</DockPanel>
+</Window>
