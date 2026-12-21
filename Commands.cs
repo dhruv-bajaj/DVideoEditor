@@ -120,6 +120,8 @@ public partial class Editor
         var group=selection.Select(i=>clips[i]).ToList();
         bool one=group.Count==1,edit=!group.Any(Locked);
         if(one){
+            if(c.Slot.Length>0)Add("Replace media…","",ReplaceSlot,edit);
+            if(CanAnimate(c))Add("Animate…","",()=>MotionClick(this,e),edit);
             Add("Split at playhead","S",()=>Split(this,e),edit && cursor-c.At>=1d/30-Eps && c.Until-cursor>=1d/30-Eps);
             Add("Duplicate","Ctrl+D",()=>Duplicate(this,e),edit);
         }

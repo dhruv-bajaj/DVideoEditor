@@ -11,17 +11,18 @@ namespace Luma;
 // Run with --r2-test <fixture folder>. Uses generated media and a private test folder.
 public partial class Editor
 {
-    async Task TestR3(string folder,bool r4)
+    async Task TestR3(string folder,bool r4,bool r5)
     {
         string PathOf(string name)=>Path.Combine(folder,name);
         void Check(bool condition,string label){
             if(!condition)throw new Exception("Failed "+label);
             File.AppendAllText(PathOf("checks.log"),"PASS "+label+Environment.NewLine);
         }
-        void Capture(string file){
-            UpdateLayout();
-            var bitmap=new RenderTargetBitmap((int)ActualWidth,(int)ActualHeight,96,96,PixelFormats.Pbgra32);
-            bitmap.Render(this);
+        void Capture(string file,FrameworkElement? target=null){
+            target??=this;
+            target.UpdateLayout();
+            var bitmap=new RenderTargetBitmap((int)target.ActualWidth,(int)target.ActualHeight,96,96,PixelFormats.Pbgra32);
+            bitmap.Render(target);
             var encoder=new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(bitmap));
             using var output=File.Create(PathOf(file));
@@ -121,7 +122,7 @@ public partial class Editor
                 try{
                     var boxes=((System.Windows.Controls.StackPanel)dialog.Content).Children
                         .OfType<System.Windows.Controls.ComboBox>().ToArray();
-                    pickerOk=boxes.Length==3 && boxes[0].Items.Count==3 && boxes[1].Items.Count==2 &&
+                    pickerOk=boxes.Length==3 && boxes[0].Items.Count==3 && boxes[1].Items.Count==3 &&
                         boxes[2].SelectedIndex==1 && boxes[2].Items.Cast<string>().SequenceEqual(["Low","Medium","High"]);
                 }finally{dialog.Close();}
             },System.Windows.Threading.DispatcherPriority.ApplicationIdle);
@@ -241,6 +242,52 @@ public partial class Editor
                     await Engine.Render([a with{Transition=fx},b],PathOf(fx+".mp4"),320,180,"#101820","Low");
                     Check(File.Exists(PathOf(fx+".mp4")),fx+" export");
                 }
+            }
+            if(r5){
+                projectWidth=1920;projectHeight=1080;
+                ApplyProject([baseVideo,picture],[BlankScene()]);
+                Check(CheckTemplates(picture,baseVideo),"templates insert, replace, adapt and undo");
+                var motionDoc=DesignProject(designs[1]);
+                Check(InspectExport(DesignProject(designs[0])).index>=0 && InspectExport(motionDoc).error=="","slot preflight");
+                ApplyProject(motionDoc.Media,motionDoc.Timeline,motionDoc.Tracks);
+                SeekProject(1);Fit(this,e);await Task.Delay(200);
+                Capture("r5-workspace.png");
+                void InspectDialog(string file,RoutedEventHandler open){
+                    bool shown=false;
+                    _=Dispatcher.InvokeAsync(()=>{
+                        var dialog=OwnedWindows.Cast<Window>().First(w=>w.IsVisible);
+                        try{Capture(file+".png",(FrameworkElement)dialog.Content);shown=true;}
+                        finally{dialog.Close();}
+                    },System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                    open(this,e);
+                    Check(shown,file+" dialog");
+                }
+                InspectDialog("templates",Templates);
+                InspectDialog("resize",ResizeCopy);
+                Select(2,.75);
+                InspectDialog("motion",MotionClick);
+                InspectDialog("export",Export);
+                var copy=Reframed(1080,1920);
+                Check(copy.Timeline[1].Box!.W==clips[1].Box!.W*1080/1920 && copy.Timeline[1].At==clips[1].At &&
+                    copy.Width==1080 && projectWidth==1920 && clips[1]==motionDoc.Timeline[1],"resize copy and preserve original");
+                Check(await CheckExportJobs(folder),"export cancel, snapshot retry and isolation");
+                var overlayTitle=heading with{Enter="Slide",Exit="Fade"};
+                var sequence=new[]{baseVideo with{End=1,Transition="Dissolve"},picture with{Track=0,At=1,End=1},
+                    plate with{Enter="Zoom"},overlayTitle,line,line2};
+                ApplyProject([baseVideo,picture],sequence.ToList(),[new(0,"Video"),new(2,"Plate"),new(3,"Title"),new(4,"Lyrics")]);
+                Check(await CheckProjects(folder),"motion project round trip");
+                var tooLarge=false;
+                try{await Engine.Render(sequence,PathOf("large.mp4"),3840,2160);}catch(ArgumentException){tooLarge=true;}
+                Check(tooLarge,"reject 4K");
+                foreach(var (w,h) in new[]{(1920,1080),(1080,1920),(1080,1080)}){
+                    var size=ExportSize(w,h,2);
+                    var layers5=Reframed(w,h).Timeline;
+                    if(w==1920)layers5.Add(picture with{Track=0,At=2,Duration=28,End=28});
+                    await Engine.Render(layers5.ToArray(),PathOf($"size-{w}-{h}.mp4"),size.width,size.height,"#101820","High",default,w,h);
+                    Check(true,$"2K {size.width} x {size.height}");
+                }
+                await Engine.Render(motionDoc.Timeline.ToArray(),PathOf("title.mp4"),640,360,"#101820","Medium",default,1920,1080);
+                Check(true,"animated template render");
             }
             Check(await CheckRecovery(folder),"autosave, recovery and external change protection");
             Application.Current.Shutdown(0);

@@ -215,7 +215,8 @@ public partial class Editor
                 var old=clips[index];
                 var art=next.StyleOverride || !old.StyleOverride ?old.Art!:StyleFor(lane);
                 if(Locked(old))throw new InvalidOperationException("Unlock this cue first.");
-                edits[index]=next with{Id=old.Id,Box=old.Box,LabelColor=old.LabelColor,Art=art with{Text=cue.Text}};
+                edits[index]=next with{Id=old.Id,Box=old.Box,LabelColor=old.LabelColor,Art=art with{Text=cue.Text},
+                    Enter=old.Enter,Exit=old.Exit,EnterSeconds=old.EnterSeconds,ExitSeconds=old.ExitSeconds,Ease=old.Ease};
             }else{index=edits.Count;edits.Add(next);}
             if(!Commit(edits,index))throw new InvalidOperationException("Check for overlapping times on this track.");
             FillList(index);note.Text="Cue saved.";

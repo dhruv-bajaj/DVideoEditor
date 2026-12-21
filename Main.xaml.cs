@@ -25,6 +25,12 @@ public record Clip(string FilePath, double Duration, bool Audio, double Start, d
     public ArtSpec? Art {get;init;}
     public bool StyleOverride {get;init;}
     public string LabelColor {get;init;}="";
+    public string Slot {get;init;}="";
+    public string Enter {get;init;}="None";
+    public string Exit {get;init;}="None";
+    public double EnterSeconds {get;init;}=.5;
+    public double ExitSeconds {get;init;}=.5;
+    public bool Ease {get;init;}=true;
     public bool IsLocked {get;init;}
     public double Volume {get;init;}=1;
     public double FadeIn {get;init;}
@@ -73,8 +79,8 @@ public partial class Editor : Window
             return;
         }
         var app=new Application();
-        var window=new Editor(args.Length>0 && args[0] is "--preview-test" or "--r2-test" or "--r3-test" or "--r4-test");
-        if(args.Length==2 && args[0] is "--r2-test" or "--r3-test" or "--r4-test")window.Loaded+=async (_,_)=>await window.TestR3(args[1],args[0]=="--r4-test");
+        var window=new Editor(args.Length>0 && args[0] is "--preview-test" or "--r2-test" or "--r3-test" or "--r4-test" or "--r5-test");
+        if(args.Length==2 && args[0] is "--r2-test" or "--r3-test" or "--r4-test" or "--r5-test")window.Loaded+=async (_,_)=>await window.TestR3(args[1],args[0] is "--r4-test" or "--r5-test",args[0]=="--r5-test");
         if(args.Length==2 && args[0]=="--preview-test"){
             window.Loaded+=async (_,_)=>{
                 await window.LoadVideos([args[1]]);
@@ -101,7 +107,7 @@ public partial class Editor : Window
         SetupTimeline();
         SetupLibrary();
         UpdateStage();
-        if(!testing)InitProjects();
+        if(!testing){InitProjects();InitExportJobs();}
 
     }
 
@@ -146,7 +152,7 @@ public partial class Editor : Window
 
     void Keys(object sender,KeyEventArgs e)
     {
-        if(e.Key==Key.Escape && exporting!=null){exporting.Cancel();return;}
+        if(e.Key==Key.Escape && exporting!=null && exportMonitor?.IsVisible==true){exporting.Cancel();return;}
         if(e.Key==Key.Escape && importing!=null){importing.Cancel();return;}
         if(!Workspace.IsEnabled || Lane.IsMouseCaptured || Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase)return;
         if(Keyboard.FocusedElement is ComboBox {IsDropDownOpen:true})return;

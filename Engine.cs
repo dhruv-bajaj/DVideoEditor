@@ -11,7 +11,7 @@ using System.Windows.Media.Imaging;
 
 namespace Luma;
 
-static class Engine
+static partial class Engine
 {
     internal static string Resolve(string tool)
     {
@@ -25,7 +25,10 @@ static class Engine
         return (Directory.Exists(folder)?Directory.EnumerateFiles(folder,executable,SearchOption.AllDirectories).FirstOrDefault():null)??tool;
     }
 
-    internal static async Task<string> Execute(string tool,CancellationToken token,params string[] args)
+    internal static Task<string> Execute(string tool,CancellationToken token,params string[] args)=>
+        ExecuteCore(tool,token,args,null);
+
+    static async Task<string> ExecuteCore(string tool,CancellationToken token,string[] args,Action<long>? frames)
     {
         token.ThrowIfCancellationRequested();
         var info=new ProcessStartInfo(Resolve(tool)){
@@ -38,7 +41,14 @@ static class Engine
             catch(InvalidOperationException){}
             catch(System.ComponentModel.Win32Exception){}
         });
-        var output=process.StandardOutput.ReadToEndAsync();
+        async Task<string> ReadOutput(){
+            if(frames==null)return await process.StandardOutput.ReadToEndAsync().ConfigureAwait(false);
+            while(await process.StandardOutput.ReadLineAsync().ConfigureAwait(false) is string line){
+                if(line.StartsWith("frame=") && long.TryParse(line.AsSpan(6),out long number))frames(number);
+            }
+            return "";
+        }
+        var output=ReadOutput();
         var error=process.StandardError.ReadToEndAsync();
         await process.WaitForExitAsync().ConfigureAwait(false);
         await Task.WhenAll(output,error).ConfigureAwait(false);
@@ -90,7 +100,8 @@ static class Engine
     static string Seconds(double time)=>time.ToString("F9",CultureInfo.InvariantCulture);
 
     public static async Task Render(Clip[] clips,string destination,int width=1920,int height=1080,
-        string background="#141521",string quality="Medium",CancellationToken token=default,int projectWidth=0,int projectHeight=0)
+        string background="#141521",string quality="Medium",CancellationToken token=default,int projectWidth=0,int projectHeight=0,
+        IProgress<double>? progress=null, Action? beforeCommit=null)
     {
         if(projectWidth==0)projectWidth=width;
         if(projectHeight==0)projectHeight=height;
@@ -98,6 +109,8 @@ static class Engine
         if(clips.Length==0)throw new InvalidDataException("Add a scene before exporting.");
         if(width<=0 || height<=0 || width%2!=0 || height%2!=0)
             throw new ArgumentException("Export dimensions must be positive even numbers.");
+        if(Math.Max(width,height)>2560 || Math.Min(width,height)>1440)
+            throw new ArgumentException("Maximum output is 2560 × 1440, 1440 × 2560 or 1440 × 1440.");
         if(!Regex.IsMatch(background,@"\A#[a-fA-F0-9]{6}\z"))
             throw new ArgumentException("Choose a background color in #RRGGBB format.");
         string extension=Path.GetExtension(destination).ToLowerInvariant();
@@ -111,6 +124,7 @@ static class Engine
         };
         destination=Path.GetFullPath(destination);
         foreach(var clip in clips){
+            if(!string.IsNullOrEmpty(clip.Slot))throw new InvalidDataException("Replace media slot "+clip.Slot+" before exporting.");
             if(clip.SourceFile && (clip.Missing || !File.Exists(clip.FilePath)))
                 throw new FileNotFoundException("Relink missing media before exporting: "+clip.FilePath);
             if(clip.SourceFile && destination.Equals(Path.GetFullPath(clip.FilePath),StringComparison.OrdinalIgnoreCase))
@@ -134,7 +148,7 @@ static class Engine
             foreach(var c in clips.Where(c=>c.Graphic && !c.Hidden)){
                 token.ThrowIfCancellationRequested();
                 var png=Path.Combine(folder,Guid.NewGuid()+".png");
-                Composition.Rasterize(c,projectWidth,projectHeight,png);
+                RasterizeLayer(c,projectWidth,projectHeight,width,height,png);
                 images[c]=png;
                 await Task.Yield();
             }
@@ -145,7 +159,7 @@ static class Engine
                 string length=Seconds((cuts[part+1]-frame)/30d);
                 string name=part+(webm?".mkv":".mov");
                 var args=new System.Collections.Generic.List<string>{
-                    "-nostdin","-v","error","-filter_complex_threads","2",
+                    "-nostdin","-v","error","-filter_complex_threads","2","-progress","pipe:1","-nostats",
                     "-f","lavfi","-i",$"color=c=0x{background[1..]}:s={width}x{height}:r=30",
                     "-f","lavfi","-i","anullsrc=r=48000:cl=stereo"
                 };
@@ -164,7 +178,7 @@ static class Engine
                     }
                     args.AddRange(["-threads","2","-i",c.Graphic?images[c]:Path.GetFullPath(c.FilePath)]);
                     string Overlay(Clip c,int index,string source,bool freeze){
-                        var b=c.Graphic?new TransformSpec(0,0,projectWidth,projectHeight):c.Bounds(projectWidth,projectHeight);
+                        var b=c.Bounds(projectWidth,projectHeight);
                         double sx=(double)width/projectWidth,sy=(double)height/projectHeight;
                         int w=Math.Max(2,(int)Math.Round(b.W*sx)),h=Math.Max(2,(int)Math.Round(b.H*sy));
                         string fit=b.Cover?"increase":"decrease";
@@ -173,9 +187,10 @@ static class Engine
                         string rotation=Math.Abs(b.Rotation)<.0001?"":$",rotate={angle}:ow=rotw({angle}):oh=roth({angle}):c=none";
                         string crop=b.CropW==1 && b.CropH==1?"":$"crop=iw*{Seconds(b.CropW)}:ih*{Seconds(b.CropH)}:iw*{Seconds(b.CropX)}:ih*{Seconds(b.CropY)},";
                         var first=freeze?"trim=end_frame=1,":"";
+                        var (motion,shift)=MotionFilters(c,index,width,frame/30d-c.At,freeze);
                         filters.Add($"[{index}:V:0]{first}settb=AVTB,setpts=(PTS-STARTPTS)/{Seconds(c.Speed)},format=rgba,{crop}"+
-                            $"scale={w}:{h}:force_original_aspect_ratio={fit}:reset_sar=1,format=rgba,{bound},colorchannelmixer=aa={Seconds(b.Opacity)}{rotation}[fg{index}]");
-                        filters.Add($"{source}[fg{index}]overlay={Seconds((b.X+b.W/2)*sx)}-w/2:{Seconds((b.Y+b.H/2)*sy)}-h/2:eof_action=repeat[v{index}]");
+                            $"scale={w}:{h}:force_original_aspect_ratio={fit}:reset_sar=1,format=rgba,{bound},colorchannelmixer=aa={Seconds(b.Opacity)}{rotation}{motion}[fg{index}]");
+                        filters.Add($"{source}[fg{index}]overlay={Seconds((b.X+b.W/2)*sx)}-w/2{shift}:{Seconds((b.Y+b.H/2)*sy)}-h/2:eof_action=repeat[v{index}]");
                         return $"[v{index}]";
                     }
                     if(sound){
@@ -208,24 +223,42 @@ static class Engine
                     index++;
                 }
                 if(voices>0)filters.Add($"{mix}amix=inputs={voices+1}:duration=first:normalize=0[mix]");
-                if(filters.Count>0)args.AddRange(["-filter_complex",string.Join(";",filters)]);
+                if(filters.Count>0){
+                    // Keep expression-heavy motion graphs outside the Windows command line limit.
+                    var graph=Path.Combine(folder,"filters.txt");
+                    await File.WriteAllTextAsync(graph,string.Join(";",filters),token);
+                    args.AddRange(["-/filter_complex",graph]);
+                }
                 args.AddRange(["-map",visual=="[0:v]"?"0:v:0":visual,"-map",voices>0?"[mix]":"1:a:0","-t",length]);
                 if(webm)args.AddRange(["-c:v","libvpx-vp9","-b:v","0","-row-mt","1","-cpu-used","4"]);
                 else args.AddRange(["-c:v","libx264","-preset","veryfast","-bf","0"]);
                 args.AddRange(["-crf",crf,"-pix_fmt","yuv420p","-ac","2","-ar","48000","-c:a","pcm_s16le",Path.Combine(folder,name)]);
-                await Execute("ffmpeg",token,args.ToArray());
-                manifest.Add($"file '{name}'");
+                try{
+                    await ExecuteCore("ffmpeg",token,args.ToArray(),n=>
+                        progress?.Report(Math.Min(frame+n,cuts[part+1])/(double)(cuts[^1]+1)));
+                }catch(IOException ex){
+                    var names=spans.Where(s=>s.start<=frame && frame<s.stop).Select(s=>s.clip.Name);
+                    throw new IOException($"Render failed at {frame/30d:0.##} s ({string.Join(", ",names)}). {ex.Message}",ex);
+                }
+                // FFmpeg resolves relative concat entries as URLs, truncating
+                // folders containing '#' (including some Windows temp paths).
+                var segment=Path.Combine(folder,name).Replace('\\','/').Replace("'","'\\''");
+                manifest.Add($"file '{segment}'");
                 manifest.Add("duration "+length);
             }
 
             // Encode audio once to avoid adding encoder delay at every cut.
+            progress?.Report(1);
             string list=Path.Combine(folder,"list.txt");
             await File.WriteAllLinesAsync(list,manifest,token);
-            var join=new System.Collections.Generic.List<string>{"-nostdin","-v","error","-f","concat","-i",list,
+            var join=new System.Collections.Generic.List<string>{"-nostdin","-v","error","-f","concat","-safe","0","-i",list,
                 "-c:v","copy","-c:a",webm?"libopus":"aac","-b:a",audioRate,"-t",Seconds(cuts[^1]/30d)};
             if(!webm)join.AddRange(["-movflags","+faststart"]);
             join.Add(output);
             await Execute("ffmpeg",token,join.ToArray());
+            await ValidateOutput(output,width,height,cuts[^1],token);
+            token.ThrowIfCancellationRequested();
+            beforeCommit?.Invoke();
             token.ThrowIfCancellationRequested();
             File.Move(output,destination,true);
         } finally{File.Delete(output);Directory.Delete(folder,true);}

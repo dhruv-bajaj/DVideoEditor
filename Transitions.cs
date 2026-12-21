@@ -96,7 +96,6 @@ public partial class Editor
 
     void UpdateTransitions(){
         foreach(var (track,item) in effects.ToArray()){
-            item.Source.RenderTransform=new RotateTransform(item.From.Box?.Rotation??0);
             if(layers.TryGetValue(track,out var l) && l.View==item.Source &&
                item.View.Width==projectWidth && item.View.Height==projectHeight &&
                PreviewTime>=item.From.Until-TransitionFx.Length(item.From) && !TrackBy(track).Hidden &&

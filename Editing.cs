@@ -91,8 +91,8 @@ public partial class Editor
         if(at-c.At<1d/30-Eps || c.Until-at<1d/30-Eps){Status.Text="Place the playhead inside the selected clip";return;}
         double t=c.Start+(at-c.At)*c.Speed;
         var edits=clips.ToList();
-        edits[Index]=c with{End=t,Transition="None",FadeOut=0};
-        edits.Insert(Index+1,c with{Start=t,At=at,FadeIn=0});
+        edits[Index]=c with{End=t,Transition="None",FadeOut=0,Exit="None"};
+        edits.Insert(Index+1,c with{Start=t,At=at,FadeIn=0,Enter="None"});
         Commit(edits,Index+1);
     }
     void TrimStart(object sender,RoutedEventArgs e){
@@ -111,6 +111,10 @@ public partial class Editor
     void UpdateInspector(){
         UpdateTitles();
         var c=Current;
+        ReplaceButton.Visibility=c is {Slot.Length:>0}?Visibility.Visible:Visibility.Collapsed;
+        MotionButton.Visibility=CanAnimate(c)?Visibility.Visible:Visibility.Collapsed;
+        MotionButton.IsEnabled=ReplaceButton.IsEnabled=c!=null && !Locked(c) && selection.Count==1;
+        MotionButton.Content=c!=null && (c.Enter!="None" || c.Exit!="None")?$"{c.Enter} → {c.Exit}…":"Animate…";
         Caption.Text=selection.Count>1?$"{selection.Count} clips selected":c?.Name??"Preview";
         Place.Text=c==null?"":Sec(c.At);
         Span.Text=c==null?"":Sec(c.Length);

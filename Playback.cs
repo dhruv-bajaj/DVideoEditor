@@ -73,7 +73,8 @@ public partial class Editor
             }
             layer.Active = true;
             if (layer.View == null) continue;
-            layer.View.Opacity = visible ? c.Box?.Opacity??1 : 0;
+            ApplyMotion(layer.View,c,time,projectWidth);
+            if(!visible)layer.View.Opacity=0;
             if (layer.Player is MediaElement player && !layer.Failed)
             {
                 player.IsMuted = !audible;
@@ -129,6 +130,7 @@ public partial class Editor
                 layer.Opening = false;
                 player.SpeedRatio = c.Speed;
                 Composition.Position(layer.View,box);
+                ApplyMotion(layer.View,c,PreviewTime,projectWidth);
                 if (c.Kind=="Audio" || tracks.Find(t=>t.Id==c.Track)?.Hidden==true)layer.View.Opacity=0;
                 SyncPreview(true);
             };
@@ -240,6 +242,12 @@ public partial class Editor
         {
             if (key.Key is Key.Escape or Key.F11) display.Close();
             else if (key.Key == Key.Space) Play(display, key);
+            else if (key.Key == Key.Home){SeekProject(0);StartPlayback();}
+            else if (key.Key is Key.Left or Key.Right){
+                bool resume=playing;
+                SeekProject(cursor+(key.Key==Key.Left?-1:1)*(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)?5:1d/30));
+                if(resume && cursor<Duration)StartPlayback();
+            }
             else return;
             key.Handled = true;
         };
