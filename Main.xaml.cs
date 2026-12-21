@@ -24,6 +24,11 @@ public record Clip(string FilePath, double Duration, bool Audio, double Start, d
     public TransformSpec? Box {get;init;}
     public VisualAdjustments? Look {get;init;}
     public bool CircleCrop {get;init;}
+    public string FrameShape {get;init;}="Rectangle";
+    public int? LayerOrder {get;init;}
+    public bool LayerHidden {get;init;}
+    public bool PositionLocked {get;init;}
+    [JsonIgnore] public int ZOrder=>LayerOrder??(Track*65536);
     public double GifPeriod {get;init;}
     public ArtSpec? Art {get;init;}
     public TextAnimation? Animation {get;init;}
@@ -97,9 +102,9 @@ public partial class Editor : Window
         var app=new Application();
         InstallTheme(app);
         int suite=args.Length==2?Array.IndexOf(new[]{"--r2-test","--r3-test","--r4-test","--r5-test","--r6-test","--r7-test"},args[0]):-1;
-        bool visualTest=args.Length==2 && args[0]=="--r8-test";
+        bool visualTest=args.Length==2 && args[0] is "--r8-test" or "--r9-test";
         var window=new Editor(visualTest || suite>=0 || (args.Length>0 && args[0]=="--preview-test"));
-        if(visualTest)window.Loaded+=async (_,_)=>await window.TestVisuals(args[1]);
+        if(visualTest)window.Loaded+=async (_,_)=>await window.TestVisuals(args[1],args[0]=="--r9-test");
         if(suite>=0)window.Loaded+=async (_,_)=>await window.TestR3(args[1],suite>=2,suite>=3,suite>=4,suite>=5);
         if(args.Length==2 && args[0]=="--preview-test"){
             window.Loaded+=async (_,_)=>{
@@ -123,6 +128,7 @@ public partial class Editor : Window
         SetupCanvasTools();
         SetupTitles();
         SetupComposition();
+        SetupGestures();
         SetupPlayback();
         SetupTimeline();
         SetupLibrary();
@@ -154,21 +160,7 @@ public partial class Editor : Window
         ShowHead(true);
         RefreshPreview(true);
     }
-    // Load only the selected still at preview size. Thumbnails stay inexpensive in history.
-    static BitmapImage? PreviewStill(Clip image){
-        try{
-            using var stream=File.OpenRead(image.FilePath);
-            var frame=new BitmapImage();
-            frame.BeginInit();
-            frame.CacheOption=BitmapCacheOption.OnLoad;
-            if(image.Poster?.PixelWidth>=image.Poster?.PixelHeight)frame.DecodePixelWidth=1920;
-            else frame.DecodePixelHeight=1920;
-            frame.StreamSource=stream;
-            frame.EndInit();
-            frame.Freeze();
-            return frame;
-        }catch(Exception){return image.Poster;}
-    }
+    static BitmapSource? PreviewStill(Clip image)=>StillCache.Get(image);
 
     void Keys(object sender,KeyEventArgs e)
     {

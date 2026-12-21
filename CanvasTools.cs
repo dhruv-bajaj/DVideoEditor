@@ -12,7 +12,6 @@ using System.Windows.Shapes;
 namespace Luma;
 public partial class Editor
 {
-    readonly ComboBox layerPicker=new(){Margin=new(3),MinHeight=26,ToolTip="Layers at playhead"};
     readonly StackPanel geom=new();
     readonly StackPanel mediaTools=new();
     readonly CheckBox circle=new(){Content="Circular webcam crop",Foreground=Brushes.White,Margin=new(4)};
@@ -20,8 +19,6 @@ public partial class Editor
     readonly CheckBox safeCheck=new(){Content="Safe area",Margin=new(4),Foreground=Brushes.White};
     readonly CheckBox ratioCheck=new(){Content="Lock aspect",Margin=new(4),Foreground=Brushes.White,IsChecked=true};
     readonly CheckBox fillCheck=new(){Content="Cover frame",Margin=new(4),Foreground=Brushes.White};
-    string layerSignature="";
-    bool updatingLayers;
     Clip? moving;
     TransformSpec? proposal;
     int corner;
@@ -37,10 +34,7 @@ public partial class Editor
         Handles.LostMouseCapture+=(_,_)=>EndBox(false);
         SizeChanged+=(_,_)=>Dispatcher.InvokeAsync(()=>Outline());
         TransformPanel.Children.Add(new TextBlock{Text="Layers",Style=(Style)FindResource("Section")});
-        TransformPanel.Children.Add(layerPicker);
-        layerPicker.SelectionChanged+=(_,_)=>{
-            if(!updatingLayers && layerPicker.SelectedItem is ComboBoxItem item)Pick((int)item.Tag);
-        };
+        SetupLayerList();
         TransformPanel.Children.Add(safeCheck);
         safeCheck.Click+=(_,_)=>Outline();
         TransformPanel.Children.Add(geom);
@@ -67,7 +61,9 @@ public partial class Editor
             return row;
         }
         Row(("↓ Lower",()=>Level(-1)),("↑ Raise",()=>Level(1)));
+        Row(("To back",()=>Level(-2)),("To front",()=>Level(2)));
         geom.Children.Add(mediaTools);
+        AddAction(mediaTools,"Crop…",CropDialog);
         AddAction(mediaTools,"Effects and filters…",EffectsDialog);
         mediaTools.Children.Add(circle);
         circle.Click+=(_,_)=>ToggleCircle();
@@ -82,24 +78,14 @@ public partial class Editor
         UpdateCanvasTools();
     }
 
-    bool VisibleBox(Clip c)=>c.Track>=0 && c.Kind!="Audio" && c.At<=PreviewTime && c.Until>PreviewTime && tracks.Any(t=>t.Id==c.Track && !t.Hidden);
-    IEnumerable<int> VisibleIndices()=>Enumerable.Range(0,clips.Count).Where(i=>VisibleBox(clips[i])).OrderByDescending(i=>clips[i].Track);
+    bool VisibleBox(Clip c)=>AtHead(c) && !c.LayerHidden && !TrackBy(c.Track).Hidden;
+    IEnumerable<int> VisibleIndices()=>StackOrder().Where(i=>!clips[i].LayerHidden && !TrackBy(clips[i].Track).Hidden);
     void UpdateCanvasTools(){
         if(nums.Count==0 || moving!=null)return;
-        updatingLayers=true;
-        var list=VisibleIndices().ToList();
-        var names=list.Select(i=>(Locked(clips[i])?"Locked · ":"")+TrackBy(clips[i].Track).Name+" · "+clips[i].Name).ToArray();
-        string key=string.Join("|",list.Zip(names,(i,s)=>i+" "+s));
-        if(layerSignature!=key){
-            layerPicker.Items.Clear();
-            for(int j=0;j<list.Count;j++)layerPicker.Items.Add(new ComboBoxItem{Content=names[j],Tag=list[j]});
-            layerSignature=key;
-        }
-        layerPicker.SelectedIndex=list.IndexOf(Index);
-        updatingLayers=false;
+        UpdateLayerList();
         bool show=Current is Clip c && c.Track>=0 && c.Kind is not ("Audio" or "Background");
         geom.Visibility=show?Visibility.Visible:Visibility.Collapsed;
-        geom.IsEnabled=show && selection.Count==1 && !Locked(Current!) && !TrackBy(Current!.Track).Hidden;
+        geom.IsEnabled=CanPosition();
         fillCheck.Visibility=Current?.SourceFile==true?Visibility.Visible:Visibility.Collapsed;
         mediaTools.Visibility=fillCheck.Visibility;
         circle.IsChecked=Current?.CircleCrop==true;
@@ -131,22 +117,6 @@ public partial class Editor
         }
         var next=new TransformSpec(v[0],v[1],v[2],v[3],v[4]%360,Math.Clamp(v[5]/100,0,1),fillCheck.IsChecked==true,v[6]/100,v[7]/100,v[8]/100,v[9]/100);
         Handles.Focus();ModifyCurrent(c with{Box=next});
-    }
-    void Level(int delta){
-        if(!CanEdit() || Current is not Clip c)return;
-        var order=tracks.Where(t=>t.Id>=0 && !clips.Any(x=>x.Track==t.Id && x.Kind=="Caption")).OrderBy(t=>t.Id).ToList();
-        int j=order.FindIndex(t=>t.Id==c.Track)+delta;
-        if(c.Kind=="Caption" || j<0 || j>=order.Count){Status.Text="No adjacent visual track";return;}
-        var target=order[j];
-        if(target.Locked || target.Hidden){Status.Text="Show and unlock the adjacent track first";return;}
-        var changes=clips.ToList();
-        changes[Index]=c with{Track=target.Id};
-        var overlap=clips.Where(x=>x.Track==target.Id && x.At<c.Until-Eps && x.Until>c.At+Eps).ToList();
-        if(overlap.Count>0){Status.Text="The adjacent track has a clip at this time";return;}
-        if(!Valid(changes)){Status.Text="Moving this layer would overlap another clip";return;}
-        Remember();Pause();
-        for(int i=0;i<changes.Count;i++)if(changes[i]!=clips[i])clips[i]=changes[i];
-        Pick(Index);ProjectChanged();
     }
     static Point CenterOf(TransformSpec b)=>new(b.X+b.W/2,b.Y+b.H/2);
     static Vector Turn(Vector v,double degrees){
@@ -196,7 +166,7 @@ public partial class Editor
         var b=proposal??c.Bounds(projectWidth,projectHeight);
         var corners=Corners(b);
         Add(new Polygon{Points=new PointCollection(corners),Stroke=Locked(c)?Brushes.SlateGray:mint,StrokeThickness=u*1.6});
-        if(Locked(c))return;
+        if(Locked(c) || c.PositionLocked)return;
         void Dot(Point p)=>Add(new Ellipse{Width=11*u,Height=11*u,Fill=mint,Stroke=Brushes.Black,StrokeThickness=u},p.X-5.5*u,p.Y-5.5*u);
         foreach(var p in corners)Dot(p);
         var top=corners[0]+(corners[1]-corners[0])*.5;
@@ -205,7 +175,7 @@ public partial class Editor
         Dot(rot);
     }
     int Grip(Point p){
-        if(Current is not Clip c || !VisibleBox(c) || Locked(c) || c.Kind=="Background" || selection.Count!=1)return -1;
+        if(Current is not Clip c || !VisibleBox(c) || !CanPosition())return -1;
         var b=c.Bounds(projectWidth,projectHeight);
         return Array.FindIndex(Corners(b).Append(RotationPoint(b)).ToArray(),pt=>(pt-p).Length<=10*ScreenUnit());
     }
@@ -215,7 +185,7 @@ public partial class Editor
             if((!includeLocked && Locked(c)) || c.Kind=="Background")continue;
             var b=c.Bounds(projectWidth,projectHeight);
             var v=Turn(p-CenterOf(b),-b.Rotation);
-            if(c.CircleCrop && v.Length>Math.Min(b.W,b.H)/2)continue;
+            if(!FrameMask.Contains(c,b,v))continue;
             if(Math.Abs(v.X)<=b.W/2 && Math.Abs(v.Y)<=b.H/2)return i;
         }
         return -1;
@@ -227,6 +197,8 @@ public partial class Editor
         if(corner<0)Pick(HitLayer(dragAnchor));
         if(Current is not Clip c || Locked(c) || !VisibleBox(c) || c.Kind=="Background")return;
         if(e.ClickCount==2 && c.Kind is "Text" or "Caption"){EditTitle();e.Handled=true;return;}
+        if(c.PositionLocked)return;
+        if(e.ClickCount==2 && c.Kind is "Video" or "Image"){CropDialog();e.Handled=true;return;}
         moving=c;
         Handles.CaptureMouse();e.Handled=true;
     }
@@ -292,7 +264,7 @@ public partial class Editor
     bool CanvasKey(KeyEventArgs e){
         if(!Handles.IsKeyboardFocusWithin)return false;
         if(moving!=null){if(e.Key==Key.Escape)EndBox(false);return true;}
-        if(Current is not Clip c || c.Kind is "Audio" or "Background" || Locked(c))return false;
+        if(Current is not Clip c || !CanPosition())return false;
         int step=Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)?10:1;
         var b=c.Bounds(projectWidth,projectHeight);
         var next=e.Key switch{Key.Left=>b with{X=b.X-step},Key.Right=>b with{X=b.X+step},Key.Up=>b with{Y=b.Y-step},Key.Down=>b with{Y=b.Y+step},_=>null};

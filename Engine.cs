@@ -148,7 +148,7 @@ static partial class Engine
         // regardless of how many clips the entire project contains.
         static long Frame(double t)=>(long)Math.Round(t*30,MidpointRounding.AwayFromZero);
         var spans=clips.Select(c=>(clip:c,start:Frame(c.At),stop:Math.Max(Frame(c.At)+1,Frame(c.At+c.Length))))
-            .OrderBy(s=>s.clip.Track).ToArray();
+            .OrderBy(s=>s.clip.ZOrder).ThenBy(s=>s.clip.Track).ToArray();
         var cuts=spans.SelectMany(s=>new[]{s.start,s.stop}).Concat(spans.Where(s=>s.clip.Transition!="None")
             .Select(s=>Math.Max(s.start,s.stop-Frame(TransitionFx.Length(s.clip))))).Append(0L).Distinct().Order().ToArray();
         string folder=Path.Combine(Path.GetTempPath(),"Luma-"+Guid.NewGuid());
@@ -156,7 +156,8 @@ static partial class Engine
         Directory.CreateDirectory(folder);
         try{
             var images=new System.Collections.Generic.Dictionary<Clip,string>();
-            foreach(var c in clips.Where(c=>c.Graphic && !c.Hidden && !TextMotion.Active(c))){
+            var masks=new System.Collections.Generic.Dictionary<(string,int,int),string>();
+            foreach(var c in clips.Where(c=>c.Graphic && !c.Hidden && !c.LayerHidden && !TextMotion.Active(c))){
                 token.ThrowIfCancellationRequested();
                 var png=Path.Combine(folder,Guid.NewGuid()+".png");
                 RasterizeLayer(c,projectWidth,projectHeight,width,height,png);
@@ -175,13 +176,14 @@ static partial class Engine
                     "-f","lavfi","-i","anullsrc=r=48000:cl=stereo"
                 };
                 var filters=new System.Collections.Generic.List<string>();
+                var maskInputs=new System.Collections.Generic.List<(string path,int layer)>();
                 var textInputs=new System.Collections.Generic.List<TextInput>();
                 int index=2,voices=0;
                 string visual="[0:v]",mix="[1:a]";
                 foreach(var span in spans){
                     if(span.start>frame || span.stop<=frame)continue;
                     var c=span.clip;
-                    bool draw=!c.Hidden && (c.Graphic || c.Kind is "Image" or "Video");
+                    bool draw=!c.Hidden && !c.LayerHidden && (c.Graphic || c.Kind is "Image" or "Video");
                     bool sound=AudioMix.Audible(c);
                     if(!draw && !sound)continue;
                     if(c.GifPeriod>0)args.AddRange(["-stream_loop","-1","-ignore_loop","1"]);
@@ -199,11 +201,12 @@ static partial class Engine
                         double sx=(double)width/projectWidth,sy=(double)height/projectHeight;
                         int w=Math.Max(2,(int)Math.Round(b.W*sx)),h=Math.Max(2,(int)Math.Round(b.H*sy));
                         if(c.CircleCrop)w=h=Math.Min(w,h);
-                        bool cover=b.Cover || c.CircleCrop;
+                        string shape=FrameMask.Name(c);
+                        bool cover=b.Cover || shape!="Rectangle";
                         string fit=cover?"increase":"decrease";
                         string bound=cover?$"crop={w}:{h}":$"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=black@0";
                         string angle=Seconds(b.Rotation*Math.PI/180);
-                        string rotation=Math.Abs(b.Rotation)<.0001?"":$",rotate={angle}:ow=rotw({angle}):oh=roth({angle}):c=none";
+                        string rotation=Math.Abs(b.Rotation)<.0001?"":$",rotate={angle}:ow=rotw({angle}):oh=roth({angle}):c=black@0";
                         string crop=b.CropW==1 && b.CropH==1?"":$"crop=iw*{Seconds(b.CropW)}:ih*{Seconds(b.CropH)}:iw*{Seconds(b.CropX)}:ih*{Seconds(b.CropY)},";
                         var first=incoming && (c.Start==0 || c.Kind=="Image")?"trim=end_frame=1,":"";
                         if(c.GifPeriod>0 && !incoming){
@@ -212,17 +215,28 @@ static partial class Engine
                         }
                         var lead=incoming && c.Kind=="Video" && c.Start>0?Math.Max(0,c.At-frame/30d-c.Start/c.Speed):0;
                         var pad=lead>0?$",tpad=start_mode=clone:start_duration={Seconds(lead)}":"";
-                        var (motion,shift)=MotionFilters(c,index,width,frame/30d-c.At,incoming);
+                        var (motion,shift,lift)=MotionFilters(c,index,width,frame/30d-c.At,incoming);
                         filters.Add($"[{index}:V:0]{first}settb=AVTB,setpts=(PTS-STARTPTS)/{Seconds(c.Speed)},format=rgba,{crop}"+
                             $"scale={w}:{h}:force_original_aspect_ratio={fit}:reset_sar=1,format=rgba,{bound}{c.Look?.Filter(sx)},colorchannelmixer=aa={Seconds(b.Opacity)}[base{index}]");
-                        if(c.CircleCrop){
+                        if(shape!="Rectangle"){
+                            // Share one static mask per size and shape across segments.
+                            if(!masks.TryGetValue((shape,w,h),out var path)){
+                                path=Path.Combine(folder,Guid.NewGuid()+".png");
+                                FrameMask.Write(path,shape,w,h);
+                                masks[(shape,w,h)]=path;
+                            }
+                            maskInputs.Add((path,index));
                             filters.Add($"[base{index}]split=2[rgb{index}][alpha{index}]");
-                            filters.Add($"[alpha{index}]alphaextract,geq=lum='p(X,Y)*clip(W/2-hypot(X+0.5-W/2,Y+0.5-H/2)+0.5,0,1)'[mask{index}]");
+                            filters.Add($"[alpha{index}]alphaextract[aPlane{index}]");
+                            filters.Add($"[aPlane{index}][shape{index}]blend=all_mode=multiply:repeatlast=1[mask{index}]");
                             filters.Add($"[rgb{index}][mask{index}]alphamerge[round{index}]");
                         }
-                        var prepared=c.CircleCrop?"round":"base";
+                        var prepared=shape!="Rectangle"?"round":"base";
                         filters.Add($"[{prepared}{index}]null{rotation}{motion}{pad}[fg{index}]");
-                        filters.Add($"{source}[fg{index}]overlay={Seconds((b.X+b.W/2)*sx)}-w/2{shift}:{Seconds((b.Y+b.H/2)*sy)}-h/2:eof_action=repeat[v{index}]");
+                        // Keep dynamically scaled frames in RGBA until overlay. An automatic YUV conversion
+                        // here otherwise resamples every frame back to the first frame's dimensions.
+                        string blend=motion.Contains("scale=")?":format=rgb":"";
+                        filters.Add($"{source}[fg{index}]overlay={Seconds((b.X+b.W/2)*sx)}-w/2{shift}:{Seconds((b.Y+b.H/2)*sy)}-h/2{lift}{blend}:eof_action=repeat[v{index}]");
                         return $"[v{index}]";
                     }
                     if(sound){
@@ -234,7 +248,7 @@ static partial class Engine
                         voices++;
                     }
                     if(draw){
-                        var next=c.Transition=="None"?null:clips.FirstOrDefault(n=>!n.Hidden && TransitionFx.Adjacent(c,n));
+                        var next=c.Transition=="None"?null:clips.FirstOrDefault(n=>!n.Hidden && !n.LayerHidden && TransitionFx.Adjacent(c,n));
                         long duration=Math.Max(1,Frame(TransitionFx.Length(c)));
                         long start=span.stop-duration;
                         if(next==null || cuts[part+1]<=start)visual=Overlay(c,index,visual,false);
@@ -254,6 +268,10 @@ static partial class Engine
                         }
                     }
                     index++;
+                }
+                foreach(var (path,layer) in maskInputs){
+                    args.AddRange(["-threads","1","-i",path]);
+                    filters.Insert(0,$"[{index++}:V:0]format=rgba,alphaextract[shape{layer}]");
                 }
                 if(voices>0)filters.Add($"{mix}amix=inputs={voices+1}:duration=first:normalize=0[mix]");
                 if(filters.Count>0){

@@ -32,8 +32,8 @@ static partial class Engine
         png.Save(file);
     }
 
-    static (string motion,string shift) MotionFilters(Clip c,int index,int width,double offset,bool freeze){
-        if(freeze || (c.Enter=="None" && c.Exit=="None"))return ("","");
+    static (string motion,string shift,string lift) MotionFilters(Clip c,int index,int width,double offset,bool freeze){
+        if(freeze || (c.Enter=="None" && c.Exit=="None"))return ("","","");
         double enter=c.Enter=="None"?0:c.EnterSeconds,exit=c.Exit=="None"?0:c.ExitSeconds;
         double factor=Math.Min(1,c.Length/(enter+exit));
         // Express the amount still displaced from the base transform. abs() gives
@@ -52,18 +52,39 @@ static partial class Engine
         }
         bool Has(string effect)=>c.Enter==effect || c.Exit==effect;
         string move=Has("Slide")?$"-{width}*{AmountFor("Slide","t","-")}":"";
-        if(!Has("Fade") && !Has("Zoom"))return ("",move);
+        string lift="";
+        if(Has("Shake"))move+=$"+{width}*0.04*{AmountFor("Shake","t")}*sin(26*{AmountFor("Shake","t")})";
+        if(Has("Rise"))lift+=$"+{width}*2*{AmountFor("Rise","t")}";
+        if(Has("Drop"))lift+=$"-{width}*2*{AmountFor("Drop","t")}";
+        if(Has("Bounce")){
+            var a=AmountFor("Bounce","t");
+            lift+=$"-{width}*0.32*{a}*abs(cos(9*(1-{a})))";
+        }
+        bool soft=Has("Pop") || Has("Spin") || Has("Bounce") || Has("Flip");
+        if(!soft && !Has("Fade") && !Has("Zoom") && !Has("Swing"))return ("",move,lift);
         // Extend still graphics and short source tails so each frame evaluates at 30 Hz.
         string filter=",tpad=stop_mode=clone:stop=-1,fps=30";
-        if(Has("Fade")){
+        if(Has("Fade") || soft){
             var name="colorchannelmixer@alpha"+index;
-            filter+=$",sendcmd=c='0 [expr] {name} aa 1-{AmountFor("Fade","T")}',{name}=aa=1";
+            string opacity="1-"+AmountFor("Fade","T");
+            foreach(var effect in new[]{"Pop","Spin","Bounce","Flip"}){
+                if(!Has(effect))continue;
+                var a=AmountFor(effect,"T");
+                opacity+=$"-((abs(4*{a}-3)+4*{a}-3)/2)";
+            }
+            filter+=$",sendcmd=c='0 [expr] {name} aa {opacity}',{name}=aa=1";
         }
-        if(Has("Zoom")){
-            var scale=$"(1-0.1*{AmountFor("Zoom","t")})";
-            filter+=$",scale=iw*{scale}:ih*{scale}:eval=frame,format=rgba";
+        if(Has("Spin") || Has("Swing")){
+            var swing=AmountFor("Swing","t");
+            var angle=$"-2*PI*{AmountFor("Spin","t","-")}+55*PI/180*{swing}*sin(10*{swing})";
+            filter+=$",rotate={angle}:ow=ceil(hypot(iw\\,ih)):oh=ow:c=black@0";
         }
-        return (filter,move);
+        if(Has("Zoom") || Has("Pop") || Has("Flip")){
+            string pop=AmountFor("Pop","t");
+            var scale=$"(1-0.1*{AmountFor("Zoom","t")}-0.92*{pop}+0.58*sin(PI*{pop}))";
+            filter+=$",scale=w='max(1,round(iw*{scale}*(1-0.98*{AmountFor("Flip","t")})))':h='max(1,round(ih*{scale}))':eval=frame,format=rgba";
+        }
+        return (filter,move,lift);
     }
 
     static async Task ValidateOutput(string path,int width,int height,long frames,CancellationToken token){

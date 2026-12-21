@@ -10,7 +10,7 @@ public partial class Editor
 {
     const double Eps=.000001;
     static double Frame(double t)=>Math.Round(t*30,MidpointRounding.AwayFromZero)/30;
-    double Duration=>clips.Select(c=>c.Until).DefaultIfEmpty().Max();
+    double Duration=>TimelineIndex.Duration;
     TrackInfo TrackBy(int id)=>tracks.First(t=>t.Id==id);
     bool Compatible(Clip c,int id){
         if(c.Kind=="Audio")return id<0;

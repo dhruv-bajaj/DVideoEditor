@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -25,11 +26,14 @@ static class TransitionFx
 
 public partial class Editor
 {
-    Clip? Neighbour(Clip c)=>clips.FirstOrDefault(n=>TransitionFx.Adjacent(c,n));
+    Clip? Neighbour(Clip c)=>TimelineIndex.Neighbour(c);
     bool CanTransition(int left)=>left>=0 && left<clips.Count && clips[left].Kind is "Video" or "Image" && !Locked(clips[left]) &&
         Neighbour(clips[left]) is Clip right && !Locked(right);
     readonly Dictionary<int,PreviewLayer> upcoming=new();
-    readonly Dictionary<Clip,ImageSource> firstPictures=new();
+    readonly record struct FirstFrameKey(string Path,DateTime Stamp,double Start);
+    readonly Dictionary<FirstFrameKey,ImageSource> firstPictures=new();
+    readonly Dictionary<FirstFrameKey,Task<ImageSource>> decoding=new();
+    readonly SemaphoreSlim decoderSlots=new(2,2);
 
     Canvas FrameHost(FrameworkElement child)=>new(){
         Width=projectWidth,Height=projectHeight,ClipToBounds=true,IsHitTestVisible=false,
@@ -99,10 +103,10 @@ public partial class Editor
             var c=layer.Clip;
             if(layer.Host==null || c.Kind is not ("Image" or "Video"))continue;
             ResetHost(layer.Host);
-            if(TrackBy(track).Hidden){layer.Host.Opacity=0;continue;}
+            if(c.LayerHidden || TrackBy(track).Hidden){layer.Host.Opacity=0;continue;}
             double duration=c.Transition=="None"?0:TransitionFx.Length(c);
             double remaining=c.Until-PreviewTime;
-            if(remaining>duration+.75 || Neighbour(c) is not Clip right || right.Missing)continue;
+            if(remaining>duration+.75 || Neighbour(c) is not Clip right || right.Missing || right.LayerHidden)continue;
             required.Add(track);
             if(!upcoming.TryGetValue(track,out var next) || !ReferenceEquals(next.Clip,right)){
                 if(next!=null)ReleaseLayer(next);
@@ -112,6 +116,7 @@ public partial class Editor
                 upcoming[track]=next;
             }
             if(next.Failed || next.Host==null)continue;
+            Panel.SetZIndex(next.Host,Panel.GetZIndex(layer.Host)+1);
             ResetHost(next.Host);
             if(next.Player is MediaElement player && !next.Opening){
                 double target=Math.Max(0,right.Start-remaining*right.Speed);
@@ -128,22 +133,36 @@ public partial class Editor
             ReleaseLayer(upcoming[id]);upcoming.Remove(id);
         }
     }
+    async Task<ImageSource> SampleFrame(FirstFrameKey key){
+        var token=waveStop.Token;
+        await decoderSlots.WaitAsync(token);
+        string temp=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".png");
+        try{
+            await Engine.Execute("ffmpeg",token,"-v","error","-ss",Sec(key.Start),"-i",key.Path,
+                "-map","0:V:0","-frames:v","1","-vf","scale=1280:1280:force_original_aspect_ratio=decrease",temp);
+            return await Task.Run(()=>StillCache.Decode(temp),token);
+        }finally{
+            decoderSlots.Release();
+            try{File.Delete(temp);}catch(IOException){}
+        }
+    }
     async void SetPicture(Image image,Clip c,Action position){
         if(c.Kind=="Image"){image.Source=PreviewStill(c);return;}
         image.Source=c.Poster;
         if(c.Missing || !File.Exists(c.FilePath))return;
-        if(firstPictures.TryGetValue(c,out var picture)){image.Source=picture;return;}
-        string temp=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".png");
         try{
-            await Engine.Execute("ffmpeg",CancellationToken.None,"-v","error","-ss",Sec(c.Start),"-i",c.FilePath,
-                "-map","0:V:0","-frames:v","1","-vf","scale=1280:1280:force_original_aspect_ratio=decrease",temp);
-            if(PreviewStill(c with{FilePath=temp}) is ImageSource frame){
-                if(firstPictures.Count>=6)firstPictures.Clear();
-                image.Source=firstPictures[c]=frame;
-                position();
+            var key=new FirstFrameKey(c.FilePath,File.GetLastWriteTimeUtc(c.FilePath),c.Start);
+            if(!firstPictures.TryGetValue(key,out var frame)){
+                // Copies with different transforms or colors share the same source frame.
+                if(!decoding.TryGetValue(key,out var pending))decoding[key]=pending=SampleFrame(key);
+                try{frame=await pending;}
+                finally{decoding.Remove(key);}
+                if(firstPictures.Count>=6 && !firstPictures.ContainsKey(key))firstPictures.Remove(firstPictures.Keys.First());
+                firstPictures[key]=frame;
             }
+            image.Source=frame;
+            position();
         }catch(Exception){image.Source=c.Poster;}
-        finally{try{File.Delete(temp);}catch(IOException){}}
     }
 
 

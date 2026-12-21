@@ -27,13 +27,13 @@ static class Composition
         if(view is Canvas canvas && canvas.Children.Count>0 && canvas.Children[0] is FrameworkElement media){
             bool circular=canvas.Tag is Clip {CircleCrop:true};
             double diameter=Math.Min(box.W,box.H);
-            canvas.Clip=circular?new EllipseGeometry(new Point(box.W/2,box.H/2),diameter/2,diameter/2):null;
+            canvas.Clip=canvas.Tag is Clip c?FrameMask.Create(FrameMask.Name(c),box.W,box.H):null;
             double w=0,h=0;
             if(media is Image image && image.Source is BitmapSource src){w=src.PixelWidth;h=src.PixelHeight;}
             if(media is MediaElement video){w=video.NaturalVideoWidth;h=video.NaturalVideoHeight;}
             if(w<=0 || h<=0)return;
             double cw=w*box.CropW,ch=h*box.CropH;
-            double scale=circular?diameter/Math.Min(cw,ch):box.Cover?Math.Max(box.W/cw,box.H/ch):Math.Min(box.W/cw,box.H/ch);
+            double scale=circular?diameter/Math.Min(cw,ch):box.Cover || canvas.Clip!=null?Math.Max(box.W/cw,box.H/ch):Math.Min(box.W/cw,box.H/ch);
             media.Width=w*scale;media.Height=h*scale;
             Canvas.SetLeft(media,(box.W-cw*scale)/2-box.CropX*media.Width);
             Canvas.SetTop(media,(box.H-ch*scale)/2-box.CropY*media.Height);
@@ -78,7 +78,7 @@ public partial class Editor
         ShowClip(this,new RoutedEventArgs());
     }
     void SizeStage(){
-        var zoom=CanvasScale.SelectedIndex switch{1=>.25,2=>.5,3=>.75,4=>1,5=>1.5,6=>2,
+        var zoom=CanvasScale.SelectedIndex switch{-1 or 7=>gestureZoom,1=>.25,2=>.5,3=>.75,4=>1,5=>1.5,6=>2,
             _=>Math.Max(.01,Math.Min((Viewport.ActualWidth-2)/projectWidth,(Viewport.ActualHeight-2)/projectHeight))};
         StageView.Width=projectWidth*zoom;
         StageView.Height=projectHeight*zoom;
@@ -103,6 +103,7 @@ public partial class Editor
     }
     void ModifyCurrent(Clip next){
         if(Current is not Clip old || !CanEdit() || TrackBy(old.Track).Hidden)return;
+        if(old.PositionLocked && old.Box!=next.Box){Status.Text="Unlock position first";return;}
         if(next.Graphic && next.Art!=null)next=next with{DisplayName=next.Kind=="Shape"?next.Art.Shape:CueName(next.Art.Text)};
         if(next.Box?.IsValid()==false){Status.Text="Check the size, crop area and opacity.";return;}
         var edited=clips.ToList();edited[Index]=next;

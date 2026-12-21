@@ -110,7 +110,7 @@ public partial class Editor
         bool solo=tracks.Values.Any(t=>t.Solo);
         return doc.Timeline.Select(c=>{
             var t=tracks[c.Track];
-            return c with{Hidden=t.Hidden,TrackMuted=t.Muted || (solo && !t.Solo)};
+            return c with{Hidden=t.Hidden || c.LayerHidden,TrackMuted=t.Muted || (solo && !t.Solo)};
         }).ToArray();
     }
     async Task<bool> CheckExportJobs(string folder){

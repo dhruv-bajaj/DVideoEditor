@@ -104,7 +104,7 @@ public partial class Editor
             item.Click+=(_,_)=>action();
             menu.Items.Add(item);
         }
-        void Line()=>menu.Items.Add(new Separator());
+        void Line()=>menu.Items.Add(new Separator{Margin=new Thickness(6,1,6,1)});
         var e=new RoutedEventArgs();
         if(hit<0){
             Add("Paste here","Ctrl+V",()=>Paste(at,lane),copied.Length>0);
@@ -120,10 +120,12 @@ public partial class Editor
         var group=selection.Select(i=>clips[i]).ToList();
         bool one=group.Count==1,edit=!group.Any(Locked);
         if(one){
+            bool position=edit && !c.PositionLocked && !TrackBy(c.Track).Hidden;
             if(c.Kind is "Image" or "Video"){
+                Add("Crop…","",CropDialog,position);
                 Add("Effects and filters…","",EffectsDialog,edit);
-                Add(c.CircleCrop?"Remove circular crop":"Circular webcam crop","",ToggleCircle,edit);
-                Add("Place webcam in corner","",WebcamInset,edit);
+                Add(c.CircleCrop?"Remove circular crop":"Circular webcam crop","",ToggleCircle,position);
+                Add("Place webcam in corner","",WebcamInset,position);
                 Line();
             }
             if(c.Kind is "Text" or "Caption"){
@@ -136,13 +138,11 @@ public partial class Editor
                 Add("Paste style","Ctrl+Alt+V",PasteStyle,edit && copiedStyle!=null);
                 Line();
             }
-            if(c.Kind=="Image"){
-                menu.Items.Add(ImageOptions(c,edit));
-                Add("Set as background","",SetImageBackground,edit);
-            }
+            if(c.Kind=="Image")menu.Items.Add(ImageOptions(c,edit));
+            if(c.Kind is "Video" or "Image" or "Shape")Add("Set as background","",SetLayerBackground,position);
             if(c.Kind is "Image" or "Video"){
-                Add("Fit to canvas","",()=>FitMedia(false),edit);
-                Add("Fill canvas","",()=>FitMedia(true),edit);
+                Add("Fit to canvas","",()=>FitMedia(false),position);
+                Add("Fill canvas","",()=>FitMedia(true),position);
             }
             if(c.Slot.Length>0)Add("Replace media…","",ReplaceSlot,edit);
             if(CanAnimate(c))Add("Animate…","",()=>MotionClick(this,e),edit);
@@ -163,9 +163,14 @@ public partial class Editor
         if(one && c.Kind is "Video" or "Audio")Add("Change speed…","Ctrl+R",SpeedMenu,edit);
         if(one && c.Kind is "Video" or "Image")
             Add(c.Transition=="None"?"Add transition…":"Edit transition…","Ctrl+T",TransitionForSelection,edit && CanTransition(hit));
-        if(one && c.Kind is not ("Audio" or "Caption")){
-            Add("Bring forward","Ctrl+]",()=>Level(1),edit);
-            Add("Send backward","Ctrl+[",()=>Level(-1),edit);
+        if(one && c.Kind is not ("Audio" or "Background")){
+            bool position=edit && !c.PositionLocked && !TrackBy(c.Track).Hidden;
+            Add("Bring to front","Ctrl+Shift+]",()=>Level(2),position);
+            Add("Bring forward","Ctrl+]",()=>Level(1),position);
+            Add("Send backward","Ctrl+[",()=>Level(-1),position);
+            Add("Send to back","Ctrl+Shift+[",()=>Level(-2),position);
+            Add(c.PositionLocked?"Unlock position":"Lock position","",TogglePositionLock,edit);
+            Add(c.LayerHidden?"Show layer":"Hide layer","",()=>ToggleLayerHidden(hit),edit && !TrackBy(c.Track).Hidden);
         }
         Add(group.All(x=>x.IsLocked)?"Unlock":"Lock","Ctrl+L",ToggleLock,group.All(x=>!TrackBy(x.Track).Locked));
         var colors=new MenuItem{Header="Color label",IsEnabled=edit};
@@ -216,6 +221,8 @@ public partial class Editor
             case (ModifierKeys.Control,Key.T): TransitionForSelection();break;
             case (ModifierKeys.Control,Key.OemCloseBrackets): Level(1);break;
             case (ModifierKeys.Control,Key.OemOpenBrackets): Level(-1);break;
+            case (ModifierKeys.Control|ModifierKeys.Shift,Key.OemCloseBrackets): Level(2);break;
+            case (ModifierKeys.Control|ModifierKeys.Shift,Key.OemOpenBrackets): Level(-2);break;
             case (ModifierKeys.None,Key.M): ToggleMute();break;
             case (ModifierKeys.None,Key.Escape): Select(-1);break;
             case (ModifierKeys.Shift,Key.Left): SeekProject(cursor-5);break;
@@ -247,6 +254,7 @@ public partial class Editor
         Row("Extend selection","Shift + click or drag");Row("Lock or unlock clips","Ctrl + L");
         Row("Mute or unmute","M");Row("Detach audio","Ctrl + Shift + D");Row("Speed","Ctrl + R");
         Row("Transition after clip","Ctrl + T");Row("Raise or lower","Ctrl + ] / [");
+        Row("Move to front or back","Ctrl + Shift + ] / [");
         Row("Zoom timeline","Ctrl + wheel");Row("Fit timeline","Shift + Z");
         Row("Nudge on canvas","Arrows or Shift + arrows");
         Row("Edit selected text","Enter");Row("Bold, italic, underline","Ctrl + B / I / U");

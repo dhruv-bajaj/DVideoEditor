@@ -12,12 +12,12 @@ public partial class Editor
         if(!CanEdit() || Current is not Clip {Kind:"Video" or "Image"} c)return;
         double edge=Math.Min(projectWidth,projectHeight),side=Math.Round(edge*.28),gap=Math.Round(edge*.04);
         var box=c.Bounds(projectWidth,projectHeight) with{X=projectWidth-side-gap,Y=projectHeight-side-gap,W=side,H=side};
-        ModifyCurrent(c with{Box=box,CircleCrop=true});
+        ModifyCurrent(c with{Box=box,CircleCrop=true,FrameShape="Rectangle"});
     }
     void ToggleCircle(){
         if(!CanEdit() || Current is not Clip {Kind:"Video" or "Image"} c)return;
         Pause();
-        ModifyCurrent(c with{CircleCrop=!c.CircleCrop});
+        ModifyCurrent(c with{CircleCrop=!c.CircleCrop,FrameShape="Rectangle"});
         if(!c.CircleCrop)Status.Text="Circular crop applied. Drag to move or resize. Use Layers → Source crop to reframe.";
     }
     void EffectsDialog(){

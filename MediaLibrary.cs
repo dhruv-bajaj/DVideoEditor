@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Collections.Generic;
@@ -75,6 +75,7 @@ public partial class Editor
     async void Dropped(object sender,DragEventArgs e){
         if(!Workspace.IsEnabled)return;
         e.Handled=true;
+        if(await TryFrameDrop(e))return;
         var point=e.GetPosition(Lane);
         var targetTrack=point.X>=Rail.HorizontalOffset && point.X<Rail.HorizontalOffset+Rail.ViewportWidth &&
             point.Y>=Rail.VerticalOffset+Ruler && point.Y<Rail.VerticalOffset+Rail.ViewportHeight?RowAt(point.Y):null;

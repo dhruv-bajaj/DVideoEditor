@@ -34,6 +34,7 @@ public partial class Editor
 
     void SetupPlayback()
     {
+        clips.CollectionChanged+=(_,_)=>previewIndex=null;
         frameTimer.Tick += (_, _) =>
         {
             if (!playing || !playbackClock.IsRunning) return;
@@ -62,11 +63,13 @@ public partial class Editor
         double time = PreviewTime;
         Welcome.Visibility = clips.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         foreach (var layer in layers.Values) layer.Active = false;
-        foreach (var c in clips)
+        TimelineIndex.Active(time,activeClips);
+        int visualRank=0;
+        foreach (var c in activeClips)
         {
             if (time < c.At || time >= c.At + c.Length || c.Kind == "Background") continue;
             var track = tracks.Find(t => t.Id == c.Track);
-            bool visible = c.Track >= 0 && c.Kind != "Audio" && track?.Hidden != true;
+            bool visible = c.Track >= 0 && c.Kind != "Audio" && track?.Hidden != true && !c.LayerHidden;
             bool audible = AudioMix.Audible(c) && !TrackSilent(c.Track);
             if (!visible && !audible) continue;
             if (!layers.TryGetValue(c.Track, out var layer) || !ReferenceEquals(c, layer.Clip))
@@ -86,10 +89,12 @@ public partial class Editor
             }
             layer.Active = true;
             if(layer.AudioPlayer is MediaPlayer sound){
-                sound.Volume=AudioMix.Level(c,time,clips,TrackSilent);
+                sound.Volume=AudioMix.Level(c,time,activeClips,TrackSilent);
                 continue;
             }
             if (layer.View == null) continue;
+            visualRank+=2;
+            if(layer.Host!=null && Panel.GetZIndex(layer.Host)!=visualRank)Panel.SetZIndex(layer.Host,visualRank);
             if(c.GifPeriod>0 && layer.View is Canvas host && host.Children[0] is Image gif){
                 gif.Source=GifPreview.At(c,time);
             }
@@ -98,11 +103,12 @@ public partial class Editor
             if (layer.Player is MediaElement player && !layer.Failed)
             {
                 player.IsMuted = !audible;
-                player.Volume = audible ? AudioMix.Level(c,time,clips,TrackSilent) : 0;
+                player.Volume = audible ? AudioMix.Level(c,time,activeClips,TrackSilent) : 0;
             }
         }
-        foreach (var pair in layers.Where(x => !x.Value.Active).ToArray())
+        foreach (var pair in layers)
         {
+            if(pair.Value.Active)continue;
             layers.Remove(pair.Key);
             ReleaseLayer(pair.Value);
         }
@@ -177,7 +183,7 @@ public partial class Editor
                     return;
                 }
                 ApplyMotion(layer.View,c,PreviewTime,projectWidth);
-                if (c.Kind=="Audio" || tracks.Find(t=>t.Id==c.Track)?.Hidden==true)layer.View.Opacity=0;
+                if (c.Kind=="Audio" || c.LayerHidden || tracks.Find(t=>t.Id==c.Track)?.Hidden==true)layer.View.Opacity=0;
                 SyncPreview(true);
             };
             player.BufferingStarted += (_, _) =>

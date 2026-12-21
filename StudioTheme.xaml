@@ -138,9 +138,9 @@
   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="MenuItem">
    <Border x:Name="Entry" Background="Transparent" CornerRadius="5" Padding="6,5">
     <Grid>
-     <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-     <ContentPresenter ContentSource="Icon" VerticalAlignment="Center" HorizontalAlignment="Center"/>
-     <TextBlock x:Name="Check" Text="✓" Visibility="Collapsed"/>
+     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+     <ContentPresenter x:Name="Symbol" ContentSource="Icon" Margin="0,0,6,0" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+     <TextBlock x:Name="Check" Text="✓" Margin="0,0,6,0" Visibility="Collapsed"/>
      <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center"/>
      <TextBlock Grid.Column="2" Margin="18,0,0,0" Text="{TemplateBinding InputGestureText}" Foreground="#ABC6D0"/>
      <TextBlock x:Name="Arrow" Grid.Column="2" HorizontalAlignment="Right" Text="›" Visibility="Collapsed"/>
@@ -150,7 +150,8 @@
     </Grid>
    </Border>
    <ControlTemplate.Triggers>
-    <Trigger Property="IsChecked" Value="True"><Setter TargetName="Check" Property="Visibility" Value="Visible"/></Trigger>
+    <Trigger Property="Icon" Value="{x:Null}"><Setter TargetName="Symbol" Property="Visibility" Value="Collapsed"/></Trigger>
+    <Trigger Property="IsChecked" Value="True"><Setter TargetName="Check" Property="Visibility" Value="Visible"/><Setter TargetName="Symbol" Property="Visibility" Value="Collapsed"/></Trigger>
     <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Entry" Property="Background" Value="#325562"/></Trigger>
     <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".45"/></Trigger>
     <Trigger Property="HasItems" Value="True"><Setter TargetName="Arrow" Property="Visibility" Value="Visible"/></Trigger>

@@ -7,7 +7,7 @@ using System.Windows.Threading;
 namespace Luma;
 public partial class Editor
 {
-    static readonly string[] MotionNames=["None","Fade","Slide","Zoom"];
+    static readonly string[] MotionNames=["None","Fade","Slide","Zoom","Pop","Bounce","Spin","Swing","Rise","Drop","Shake","Flip"];
     static bool CanAnimate(Clip? c)=>c is {Kind:"Video" or "Image" or "Text" or "Shape" or "Caption"};
     static (double enter,double exit) MotionTimes(Clip c){
         double a=c.Enter=="None"?0:c.EnterSeconds,b=c.Exit=="None"?0:c.ExitSeconds;
@@ -32,6 +32,17 @@ public partial class Editor
         if(effect=="Fade")view.Opacity*=1-amount;
         if(effect=="Slide")group.Children.Add(new TranslateTransform((intro?-1:1)*width*amount,0));
         if(effect=="Zoom")group.Children.Add(new ScaleTransform(1-.1*amount,1-.1*amount));
+        if(effect=="Pop"){
+            double s=.08+.92*(1-amount)+.58*Math.Sin(Math.PI*amount);
+            group.Children.Add(new ScaleTransform(s,s));
+        }
+        if(effect=="Flip")group.Children.Add(new ScaleTransform(1-.98*amount,1));
+        if(effect=="Spin")group.Children.Add(new RotateTransform((intro?-1:1)*360*amount));
+        if(effect=="Swing")group.Children.Add(new RotateTransform(55*amount*Math.Sin(10*amount)));
+        if(effect=="Shake")group.Children.Add(new TranslateTransform(width*.04*amount*Math.Sin(26*amount),0));
+        if(effect=="Bounce")group.Children.Add(new TranslateTransform(0,-width*.32*amount*Math.Abs(Math.Cos(9*(1-amount)))));
+        if(effect is "Rise" or "Drop")group.Children.Add(new TranslateTransform(0,(effect=="Rise"?1:-1)*width*2*amount));
+        if(effect is "Pop" or "Spin" or "Bounce" or "Flip")view.Opacity*=Math.Min(1,(1-amount)*4);
         view.RenderTransform=group;
     }
     void MotionClick(object sender,RoutedEventArgs e){

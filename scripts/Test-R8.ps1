@@ -1,4 +1,4 @@
-param([string]$AppFolder="out/R8",[string]$FixtureFolder="out/r8test",[switch]$VisualOnly)
+param([string]$AppFolder="out/R8",[string]$FixtureFolder="out/r8test",[switch]$VisualOnly,[switch]$R9)
 $ErrorActionPreference="Stop"
 $bin=(Resolve-Path $AppFolder).Path
 $folder=(New-Item -ItemType Directory -Path $FixtureFolder -Force).FullName
@@ -8,7 +8,12 @@ function Invoke-VisualTool([string[]]$Arguments){
 }
 Invoke-VisualTool @("-f","lavfi","-i","testsrc2=size=640x360:rate=30","-f","lavfi","-i","sine=frequency=440","-t","2","-c:v","libx264","-c:a","aac","$folder/camera.mp4")
 Invoke-VisualTool @("-f","lavfi","-i","color=c=red:s=96x96:r=10:d=0.5","-f","lavfi","-i","color=c=blue:s=96x96:r=10:d=0.5","-filter_complex","[0:v][1:v]concat=n=2:v=1:a=0","$folder/motion.gif")
-$process=Start-Process -FilePath "$bin/Luma.exe" -WorkingDirectory $bin -ArgumentList "--r8-test",('"'+$folder+'"') -WindowStyle Hidden -PassThru
+$mode="--r8-test"
+if($R9){
+    $mode="--r9-test"
+    Invoke-VisualTool @("-f","lavfi","-i","color=c=red:s=400x400","-frames:v","1","$folder/sample.png")
+}
+$process=Start-Process -FilePath "$bin/Luma.exe" -WorkingDirectory $bin -ArgumentList $mode,('"'+$folder+'"') -WindowStyle Hidden -PassThru
 if(!$process.WaitForExit(90000)){$process.Kill();throw "Visual test timed out"}
 Get-Content "$folder/visuals.log"
 if($process.ExitCode -or !(Select-String -Path "$folder/visuals.log" -SimpleMatch "PASS webcam audio export" -Quiet)){throw "R8 checks incomplete"}

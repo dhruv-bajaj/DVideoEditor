@@ -9,7 +9,7 @@ using System.Windows.Threading;
 namespace Luma;
 public partial class Editor
 {
-    async Task TestVisuals(string dir){
+    async Task TestVisuals(string dir,bool r9){
         string FileAt(string file)=>Path.Combine(dir,file);
         string log=FileAt("visuals.log");
         void Assert(bool ok,string name){
@@ -34,6 +34,53 @@ public partial class Editor
             File.WriteAllText(log,"");
             var video=await Engine.Probe(FileAt("camera.mp4"));
             var gif=await Engine.Probe(FileAt("motion.gif"));
+            if(r9){
+                var picture=await Engine.Probe(FileAt("sample.png"));
+                Assert(CheckPerformance9(picture),"14,400 clip lookup and still cache");
+                Assert(FrameMask.Check(),"frame geometry");
+                Assert(CheckLayers9(video,picture),"layer ordering, background, lock, visibility and undo");
+                Assert(await CheckProjects(dir),"ordered layers reopen");
+                Select(0,.5);Dialog("crop",CropDialog);
+                var menu=BuildMenu(0,cursor,0);
+                menu.PlacementTarget=Handles;menu.IsOpen=true;
+                try{
+                    menu.UpdateLayout();
+                    var first=(System.Windows.Controls.MenuItem)menu.Items[0];
+                    var symbol=(FrameworkElement)first.Template.FindName("Symbol",first);
+                    Assert(symbol.Visibility==Visibility.Collapsed && Icon!=null,"no empty icon gutter and app icon loaded");
+                    var screenshot=new RenderTargetBitmap((int)menu.ActualWidth,(int)menu.ActualHeight,96,96,System.Windows.Media.PixelFormats.Pbgra32);
+                    screenshot.Render(menu);
+                    var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(screenshot));
+                    using var output=File.Create(FileAt("menu.png"));png.Save(output);
+                }finally{menu.IsOpen=false;}
+                var b=new TransformSpec(100,100,320,180);
+                var bigger=ScaledBox(b,1.5);
+                Assert(bigger.W==480 && bigger.H==270 && CenterOf(b)==CenterOf(bigger) && ScaledBox(bigger,1/1.5)==b,"pinch scale round trip");
+                UpdateLayout();
+                var point=Handles.TranslatePoint(new Point(projectWidth/2,projectHeight/2),this);
+                ScaleAt(point,.7,false);FinishScale();
+                Assert(Math.Abs(Current!.Bounds(projectWidth,projectHeight).W-projectWidth*.7)<.01,"scale selected layer");
+                Undo(this,new RoutedEventArgs());
+                Assert(Current!.Bounds(projectWidth,projectHeight).W==projectWidth,"one undo restores entire resize");
+                var heart=new Clip("",2,false,0,2){Track=1,Kind="Shape",Art=new ArtSpec(Shape:"Heart"),Box=new(0,0,1920,1080)};
+                var framed=FillShape(heart,video);
+                var overlay=picture with{Track=0,End=2,LayerOrder=300000,Box=new(1360,620,380,380),CircleCrop=true};
+                var backdrop=heart with{Track=3,LayerOrder=-3000,Art=new(Shape:"Rectangle",Color:"#294665")};
+                ApplyProject([video,picture],[framed,overlay,backdrop],[new(0,"Circle"),new(1,"Heart"),new(3,"Background")]);
+                Assert(await CheckProjects(dir),"frame drop and reopen");
+                await Engine.Render(clips.ToArray(),FileAt("heart.mp4"),640,360,"#101820","High",default,1920,1080);
+                Assert(framed.FrameShape=="Heart" && framed.Box!.Cover,"heart and circular frames");
+                var effects=MotionNames.Skip(4).ToArray();
+                var moves=effects.Select((effect,i)=>heart with{At=i,End=1,Enter=effect,Exit=effect,EnterSeconds=.4,ExitSeconds=.4,
+                    Art=new(Shape:"Star",Color:"#FFBF39"),Box=new(630,210,660,660)}).ToArray();
+                foreach(var m in moves){
+                    var view=Composition.Layout(m,m.Box!);
+                    ApplyMotion(view,m,m.At+.15,1920);
+                    Assert(view.RenderTransform is System.Windows.Media.TransformGroup g && g.Children.Count>=2,m.Enter+" preview");
+                }
+                await Engine.Render(moves,FileAt("moves.mp4"),480,270,"#101820","Medium",default,1920,1080);
+                Assert(File.Exists(FileAt("moves.mp4")),"all sticker motion exports");
+            }
             Assert(gif.GifPeriod>0 && GifPreview.At(gif,.1)!=GifPreview.At(gif,.7) && GifPreview.At(gif,.1)==GifPreview.At(gif,.1+gif.GifPeriod),"GIF frames and loop");
             var cam=video with{Track=1,Box=new TransformSpec(240,180,960,720),Look=new VisualAdjustments(5,8,-100,0,0,0,4)};
             var sticker=gif with{Track=2,End=2,Box=new TransformSpec(1350,180,360,360)};

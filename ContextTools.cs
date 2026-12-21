@@ -43,7 +43,7 @@ public partial class Editor
                 Add("U",()=>ChangeStyle(a=>a with{Underline=!a.Underline}));
             }
             if(c.Graphic)Add("Color",ChooseInk);
-            else{Add("Fit",()=>FitMedia(false));Add("Fill",()=>FitMedia(true));}
+            else{Add("Crop",CropDialog);Add("Fit",()=>FitMedia(false));Add("Fill",()=>FitMedia(true));}
             Add("Animate",()=>MotionClick(this,new()));
             Add("•••",()=>{
                 var menu=BuildMenu(Index,cursor,c.Track);

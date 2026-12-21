@@ -177,7 +177,7 @@ public partial class Editor
                 Children={new RotateTransform(box.Rotation),new TranslateTransform(box.X,box.Y)}
             }
         };
-        Panel.SetZIndex(field,100000);
+        Panel.SetZIndex(field,int.MaxValue);
         Handles.IsHitTestVisible=false;
         Stage.Children.Add(field);
         Status.Text="Ctrl+Enter to apply • Enter for a new line • Esc to cancel";

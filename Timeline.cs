@@ -94,23 +94,31 @@ public partial class Editor
             Labels.Children.Add(b);Canvas.SetTop(b,y-top);
             Put(new Border{Width=Rail.ViewportWidth+20,Height=Row-4,Background=ColorOf(track.Id<0?"#1E393F":"#203643"),
                 ToolTip="Drag to select clips  ·  Shift to extend selection  ·  Right-click for options",CornerRadius=new(6)},Math.Max(Pad,left-10),y+2);
-            if(!clips.Any(c=>c.Track==track.Id))
+            if(!TimelineIndex.Has(track.Id))
                 Put(new TextBlock{Foreground=ColorOf("#AEC6D0"),Text=track.Id<0?"Drop audio here":track.Id==0?"Import media or drop a clip here":"Drop a video or image here"},left+24,y+18);
         }
         System.Collections.Generic.List<(int Index,double X,double Y)> joins=[];
-        for(int i=0;i<clips.Count;i++){
+        // At project-fit zoom several very short clips can share the same screen pixel.
+        // Keep selected clips individually visible. Hit testing still uses source times.
+        var lastPixel=Enumerable.Repeat(-1,rows.Length).ToArray();
+        foreach(int i in TimelineIndex.Visible((left-12-Pad)/Scale,Seconds(right))){
             var c=clips[i];
             double start=X(c.At),width=c.Length*Scale;
             if(start+width<left-11 || start>right)continue;
             int r=Array.FindIndex(rows,t=>t.Id==c.Track);
             if(r<0)continue;
+            if(Ruler+(r+1)*Row<top || Ruler+r*Row>top+Math.Max(Row,Rail.ViewportHeight))continue;
+            if(width<1 && !selection.Contains(i)){
+                if((int)start==lastPixel[r])continue;
+                lastPixel[r]=(int)start;
+            }
             double trim=Math.Max(0,left-start-12);
             double displayWidth=Math.Min(width-trim,right-start-trim+12);
             var strip=new Grid{ClipToBounds=true};
             if(c.Poster!=null)strip.Background=new ImageBrush(c.Poster){TileMode=TileMode.Tile,ViewportUnits=BrushMappingMode.Absolute,
                 Viewport=new Rect(-(trim%93),0,93,52),Stretch=Stretch.UniformToFill};
             bool active=selection.Contains(i);
-            if(start+width<=right+11 && CanTransition(i))joins.Add((i,start+width,Ruler+r*Row));
+            if((width>=22 || active) && start+width<=right+11 && CanTransition(i))joins.Add((i,start+width,Ruler+r*Row));
             bool sound=c.Kind=="Audio" || (c.Kind=="Video" && c.Audio);
             if(sound && !c.Missing && width>6 && start+width>left)
                 DrawWaveform(strip,c with{Start=c.Start+trim/Scale*c.Speed,End=c.Start+(trim+displayWidth)/Scale*c.Speed},
@@ -130,7 +138,7 @@ public partial class Editor
                     strip.Children.Add(new Border{Width=7,HorizontalAlignment=side,Background=accent,
                         Child=new Border{Width=2,Height=15,Background=ColorOf("#1C333B")}});
             Put(new Border{Width=Math.Max(1,displayWidth),Height=Row-4,CornerRadius=new(5),BorderBrush=accent,BorderThickness=new(active?2:1),
-                Opacity=rows[r].Hidden?.5:1,Background=ColorOf(c.Missing?"#883344":tint),
+                Opacity=(rows[r].Hidden || c.LayerHidden)?.5:1,Background=ColorOf(c.Missing?"#883344":tint),
                 Child=strip,ToolTip=label+"   "+Clock(c.At)+" – "+Clock(c.Until)+"\n"+
                 (Locked(c)?"Unlock to edit":"S  Split   ·   Ctrl+D  Duplicate   ·   Delete  Remove"+
                     (sound?"   ·   M  Mute":""))+"\nRight-click for options"},start+trim,Ruler+r*Row+2);
@@ -185,7 +193,7 @@ public partial class Editor
     int Hit(Point p){
         if(p.Y<Rail.VerticalOffset+Ruler)return -1;
         int? track=RowAt(p.Y);
-        return Enumerable.Range(0,clips.Count).FirstOrDefault(i=>clips[i].Track==track && p.X>=X(clips[i].At) && p.X<X(clips[i].Until),-1);
+        return track is int id && p.X>=Pad?TimelineIndex.Hit(id,Seconds(p.X)):-1;
     }
     ActionMode Handle(Point p,int i){
         if(i<0)return p.Y<Rail.VerticalOffset+Ruler?ActionMode.Seek:ActionMode.Marquee;
