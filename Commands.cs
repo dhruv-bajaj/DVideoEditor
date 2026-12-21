@@ -122,6 +122,8 @@ public partial class Editor
         if(one){
             if(c.Kind is "Text" or "Caption"){
                 Add("Edit text…","Enter",EditSelectedText,edit);
+                Add("Styles and effects…","",StyleGallery,edit);
+                Add("Browse fonts…","",BrowseFonts,edit);
                 Add("Font and style…","",()=>ShowStyle(this,e),edit);
                 menu.Items.Add(TextOptions(c,edit));
                 Add("Copy style","Ctrl+Alt+C",CopyStyle);

@@ -89,6 +89,7 @@ public partial class Editor
             };
             return input;
         }
+        var tools=new StackPanel();
         bool shape=c.Kind=="Shape";
         Label(locked?"Track locked or hidden":c.Kind=="Caption"?(c.StyleOverride?"Caption • custom style":"Caption"):c.Kind);
         ComboBox? font=null,align=null,geometry=null;
@@ -102,6 +103,7 @@ public partial class Editor
             Label("Stroke width (px)");
             lineWidth=Field(panel,"Stroke width",a.StrokeWidth.ToString());
         }else{
+            panel.Children.Add(tools);
             text=Field(panel,"Text",a.Text);
             text.AcceptsReturn=true;
             text.TextWrapping=TextWrapping.Wrap;
@@ -122,7 +124,7 @@ public partial class Editor
         }
         var fg=ColorEntry(shape?"Fill / line":"Text color",a.Color);
         var bg=ColorEntry(shape?"Stroke color":"Background",shape?a.Stroke:a.Background);
-        void Apply(bool track){
+        void Apply(bool track,Action? after=null){
             if(!ReferenceEquals(c,Current) || !CanEdit())return;
             static bool Hex(string value)=>value.Length is 7 or 9 && value[0]=='#' && value.Skip(1).All(Uri.IsHexDigit);
             if(!Hex(fg.Text) || !Hex(bg.Text)){Status.Text="Enter #RRGGBB or #AARRGGBB for colors.";return;}
@@ -137,17 +139,23 @@ public partial class Editor
                    !double.TryParse(spacing!.Text,out var factor) || !(factor>=.7 && factor<=3)){
                     Status.Text="Use a font size of 1–1024 px and line spacing of 0.7–3.";return;
                 }
-                next=a with{Text=text!.Text,Color=fg.Text,Background=bg.Text,FontFamily=(string)font!.SelectedItem,
+                next=a with{Text=text!.Text,Rich=text.Text==a.Text?a.Rich:"",Color=fg.Text,Background=bg.Text,FontFamily=(string)font!.SelectedItem,
                     Bold=bold.IsChecked==true,Italic=italic.IsChecked==true,Underline=underline.IsChecked==true,FontSize=px,LineHeight=factor,Align=(string)align!.SelectedItem};
             }
             if(c.Kind=="Caption" && !track){
                 try{next=next with{Text=CleanCaption(next.Text)};}
                 catch(FormatException ex){Status.Text=ex.Message;return;}
             }
+            if(a.FontFamily!=next.FontFamily)RecentFont(next.FontFamily);
             if(track){StyleCaptions(next);return;}
-            if(next==a)return;
+            if(next==a){after?.Invoke();return;}
             bool custom=c.Kind=="Caption" && (c.StyleOverride || (next with {Text=a.Text})!=a);
             ModifyCurrent(c with {Art=next,StyleOverride=custom});
+            if(Current?.Art==next)after?.Invoke();
+        }
+        if(!shape){
+            AddAction(tools,"Styles and effects…",()=>Apply(false,StyleGallery)).Style=(Style)FindResource("Primary");
+            AddAction(tools,"Browse fonts…",()=>Apply(false,BrowseFonts));
         }
         AddAction(panel,"Apply",()=>Apply(false)).Style=(Style)FindResource("Primary");
         if(c.Kind=="Caption")AddAction(panel,"Apply style to track",()=>Apply(true)).ToolTip="Preserve cue text and individual overrides";
@@ -161,7 +169,7 @@ public partial class Editor
             Text=a.Text,AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,
             Background=ColorOf("#152834"),Foreground=Brushes.White,CaretBrush=Brushes.White,
             Width=box.W,Height=box.H,VerticalContentAlignment=VerticalAlignment.Center,
-            FontFamily=new FontFamily(Artwork.Resolve(a.FontFamily)),FontSize=a.FontSize,
+            FontFamily=Artwork.Family(a.FontFamily),FontSize=a.FontSize,
             FontWeight=a.Bold?FontWeights.Bold:FontWeights.Normal,FontStyle=a.Italic?FontStyles.Italic:FontStyles.Normal,
             TextAlignment=Artwork.Alignment(a.Align),BorderBrush=ColorOf("#9CEFD5"),BorderThickness=new Thickness(3),
             HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Top,
@@ -181,7 +189,7 @@ public partial class Editor
             Handles.IsHitTestVisible=true;
             Status.Text=commit?"Text updated":"Edit canceled";
             if(commit && ReferenceEquals(Current,c) && field.Text!=a.Text){
-                try{ModifyCurrent(c with {Art=a with {Text=c.Kind=="Caption"?CleanCaption(field.Text):field.Text}});}
+                try{ModifyCurrent(c with {Art=a with {Rich="",Text=c.Kind=="Caption"?CleanCaption(field.Text):field.Text}});}
                 catch(FormatException ex){Status.Text=ex.Message;}
             }
         }

@@ -52,7 +52,7 @@ public partial class Editor
         Pause();
         await Engine.Render(clips.ToArray(),Path.Combine(folder,"overlap.mp4"),320,180);
     }
-    async Task TestR3(string folder,bool r4,bool r5,bool r6)
+    async Task TestR3(string folder,bool r4,bool r5,bool r6,bool r7)
     {
         string PathOf(string name)=>Path.Combine(folder,name);
         void Check(bool condition,string label){
@@ -308,6 +308,10 @@ public partial class Editor
                 InspectDialog("resize",ResizeCopy);
                 Select(2,.75);
                 InspectDialog("motion",MotionClick);
+                if(r7){
+                    InspectDialog("styles",(_,_)=>StyleGallery());
+                    InspectDialog("fonts",(_,_)=>BrowseFonts());
+                }
                 InspectDialog("export",Export);
                 if(r6){
                     InspectDialog("picker",BackgroundClick);
@@ -387,6 +391,18 @@ public partial class Editor
                     await Engine.Render([a,b],PathOf(name+".mp4"),320,180,"#000000","Low");
                     Check(true,name+" join");
                 }
+            }
+            if(r7){
+                Check(CheckStyles7(),"36 style presets and mixed formatting");
+                Check(TextMotion.UnitCount("A👩‍🚀e\u0301","Character")==3 && !TextMotion.Valid(new(Timing:".3,.2")),"Unicode character boundaries and timing validation");
+                var rich=System.Text.Json.JsonSerializer.Serialize(new[]{new SpanStyle(5,6,"#FFCE58","Georgia",1,true,true,false)});
+                var animated=heading with{Art=heading.Art! with{Rich=rich,Effects=new TextEffects(Gradient:"#E69152",Width:4,Radius:6)},
+                    Animation=new TextAnimation(Enter:"Bounce",Exit:"Wipe",Unit:"Character",Loop:"Float"),EnterSeconds=1,ExitSeconds=.5};
+                var lyrics=line with{Duration=2,End=2,Art=line.Art! with{Text="Sing it together"},Animation=new TextAnimation(Unit:"Karaoke",Timing:"0,.5,1.1")};
+                ApplyProject([baseVideo],[baseVideo,animated,lyrics],[new(0,"Video"),new(3,"Title"),new(4,"Lyrics")]);
+                Select(1,.75);
+                Check(await CheckProjects(folder),"R7 style and timing project round trip");
+                await Engine.Render(clips.ToArray(),PathOf("typography.mp4"),640,360,"#101820","Medium",default,1920,1080);
             }
             Check(await CheckRecovery(folder),"autosave, recovery and external change protection");
             Application.Current.Shutdown(0);

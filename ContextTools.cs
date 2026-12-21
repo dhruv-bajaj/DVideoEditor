@@ -37,6 +37,7 @@ public partial class Editor
             }
             if(c.Kind is "Text" or "Caption"){
                 Add("Edit",EditSelectedText);
+                Add("Styles",StyleGallery);
                 Add("B",()=>ChangeStyle(a=>a with{Bold=!a.Bold}));
                 Add("I",()=>ChangeStyle(a=>a with{Italic=!a.Italic}));
                 Add("U",()=>ChangeStyle(a=>a with{Underline=!a.Underline}));
@@ -70,7 +71,7 @@ public partial class Editor
         copiedStyle=a;Status.Text="Text style copied";
     }
     void PasteStyle(){
-        if(copiedStyle is ArtSpec a)ChangeStyle(old=>a with{Text=old.Text});
+        if(copiedStyle is ArtSpec a)ChangeStyle(old=>a with{Text=old.Text,Rich=old.Text==a.Text?a.Rich:""});
     }
     static void Sub(MenuItem parent,string name,Action action,bool check=false){
         var option=new MenuItem{Header=name,IsChecked=check};

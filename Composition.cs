@@ -106,7 +106,7 @@ public partial class Editor
         DrawLane();UpdateInspector();RefreshPreview(true);ProjectChanged();
         if(next.Kind is "Text" or "Caption" && next.Art is ArtSpec a){
             var b=next.Bounds(projectWidth,projectHeight);
-            var probe=new TextBlock{Text=a.Text,FontFamily=new FontFamily(Artwork.Resolve(a.FontFamily)),
+            var probe=new TextBlock{Text=a.Text,FontFamily=Artwork.Family(a.FontFamily),
                 FontSize=a.FontSize,FontWeight=a.Bold?FontWeights.Bold:FontWeights.Normal,
                 LineHeight=a.FontSize*a.LineHeight,LineStackingStrategy=LineStackingStrategy.BlockLineHeight,TextWrapping=TextWrapping.Wrap};
             probe.Measure(new Size(b.W,double.PositiveInfinity));

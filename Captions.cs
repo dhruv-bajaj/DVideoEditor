@@ -72,12 +72,12 @@ public partial class Editor
     Clip MakeCue(Subtitle cue,int lane,ArtSpec style){
         double dur=cue.End-cue.At;
         return new Clip("",dur,false,0,dur){At=cue.At,Kind="Caption",DisplayName=CueName(cue.Text),Track=lane,
-            Art=style with{Text=cue.Text},Box=new TransformSpec(projectWidth*.08,projectHeight*.72,projectWidth*.84,projectHeight*.20)};
+            Art=style with{Text=cue.Text,Rich=""},Box=new TransformSpec(projectWidth*.08,projectHeight*.72,projectWidth*.84,projectHeight*.20)};
     }
     void StyleCaptions(ArtSpec style){
         if(Current is not Clip {Kind:"Caption"} active || Locked(active))return;
         var edits=clips.Select(c=>c.Kind=="Caption" && c.Track==active.Track && !c.StyleOverride && !Locked(c)
-            ? c with{Art=style with{Text=c.Art!.Text}}:c).ToList();
+            ? c with{Art=style with{Text=c.Art!.Text,Rich=""}}:c).ToList();
         if(!edits.SequenceEqual(clips))Commit(edits,Index);
     }
     int CreateCaptionTrack(IEnumerable<Subtitle> cues){
@@ -216,7 +216,7 @@ public partial class Editor
                 var old=clips[index];
                 var art=next.StyleOverride || !old.StyleOverride ?old.Art!:StyleFor(lane);
                 if(Locked(old))throw new InvalidOperationException("Unlock this cue first.");
-                edits[index]=next with{Id=old.Id,Box=old.Box,LabelColor=old.LabelColor,Art=art with{Text=cue.Text},
+                edits[index]=next with{Id=old.Id,Box=old.Box,LabelColor=old.LabelColor,Animation=old.Animation,Art=art with{Text=cue.Text,Rich=art.Text==cue.Text?art.Rich:""},
                     Enter=old.Enter,Exit=old.Exit,EnterSeconds=old.EnterSeconds,ExitSeconds=old.ExitSeconds,Ease=old.Ease};
             }else{index=edits.Count;edits.Add(next);}
             if(!Commit(edits,index))throw new InvalidOperationException("Check for overlapping times on this track.");

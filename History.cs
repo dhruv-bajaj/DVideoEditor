@@ -75,7 +75,7 @@ public partial class Editor
         Stage.Height=projectHeight;
         Stage.Background=ColorOf(background);
         ProjectName.Text=projectName;
-        Title=$"{projectName} — Luma Studio R6";
+        Title=$"{projectName} — Luma Studio R7";
         SizeStage();
         DrawLane();
     }

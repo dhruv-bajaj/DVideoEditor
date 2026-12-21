@@ -23,6 +23,7 @@ public record Clip(string FilePath, double Duration, bool Audio, double Start, d
 {
     public TransformSpec? Box {get;init;}
     public ArtSpec? Art {get;init;}
+    public TextAnimation? Animation {get;init;}
     public bool StyleOverride {get;init;}
     public string LabelColor {get;init;}="";
     public string Slot {get;init;}="";
@@ -92,9 +93,9 @@ public partial class Editor : Window
         }
         var app=new Application();
         InstallTheme(app);
-        int suite=args.Length==2?Array.IndexOf(new[]{"--r2-test","--r3-test","--r4-test","--r5-test","--r6-test"},args[0]):-1;
+        int suite=args.Length==2?Array.IndexOf(new[]{"--r2-test","--r3-test","--r4-test","--r5-test","--r6-test","--r7-test"},args[0]):-1;
         var window=new Editor(suite>=0 || (args.Length>0 && args[0]=="--preview-test"));
-        if(suite>=0)window.Loaded+=async (_,_)=>await window.TestR3(args[1],suite>=2,suite>=3,suite>=4);
+        if(suite>=0)window.Loaded+=async (_,_)=>await window.TestR3(args[1],suite>=2,suite>=3,suite>=4,suite>=5);
         if(args.Length==2 && args[0]=="--preview-test"){
             window.Loaded+=async (_,_)=>{
                 await window.LoadVideos([args[1]]);

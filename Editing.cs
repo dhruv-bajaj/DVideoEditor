@@ -117,7 +117,7 @@ public partial class Editor
         ReplaceButton.Visibility=c is {Slot.Length:>0}?Visibility.Visible:Visibility.Collapsed;
         MotionButton.Visibility=CanAnimate(c)?Visibility.Visible:Visibility.Collapsed;
         MotionButton.IsEnabled=ReplaceButton.IsEnabled=c!=null && !Locked(c) && selection.Count==1;
-        MotionButton.Content=c!=null && (c.Enter!="None" || c.Exit!="None")?$"{c.Enter} → {c.Exit}…":"Animate…";
+        MotionButton.Content=c?.Animation!=null?"Text animation…":c!=null && (c.Enter!="None" || c.Exit!="None")?$"{c.Enter} → {c.Exit}…":"Animate…";
         Caption.Text=selection.Count>1?$"{selection.Count} clips selected":c?.Name??"Preview";
         Place.Text=c==null?"":Sec(c.At);
         Span.Text=c==null?"":Sec(c.Length);

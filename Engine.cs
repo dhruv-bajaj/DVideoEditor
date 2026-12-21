@@ -147,7 +147,7 @@ static partial class Engine
         Directory.CreateDirectory(folder);
         try{
             var images=new System.Collections.Generic.Dictionary<Clip,string>();
-            foreach(var c in clips.Where(c=>c.Graphic && !c.Hidden)){
+            foreach(var c in clips.Where(c=>c.Graphic && !c.Hidden && !TextMotion.Active(c))){
                 token.ThrowIfCancellationRequested();
                 var png=Path.Combine(folder,Guid.NewGuid()+".png");
                 RasterizeLayer(c,projectWidth,projectHeight,width,height,png);
@@ -166,6 +166,7 @@ static partial class Engine
                     "-f","lavfi","-i","anullsrc=r=48000:cl=stereo"
                 };
                 var filters=new System.Collections.Generic.List<string>();
+                var textInputs=new System.Collections.Generic.List<TextInput>();
                 int index=2,voices=0;
                 string visual="[0:v]",mix="[1:a]";
                 foreach(var span in spans){
@@ -178,7 +179,11 @@ static partial class Engine
                         double offset=c.Start+(frame-span.start)/30d*c.Speed;
                         args.AddRange(["-ss",Seconds(offset),"-t",Seconds(Math.Max(0.000001,c.End-offset))]);
                     }
-                    args.AddRange(["-threads","2","-i",c.Graphic?images[c]:Path.GetFullPath(c.FilePath)]);
+                    if(c.Graphic && TextMotion.Active(c)){
+                        var input=new TextInput(c,projectWidth,projectHeight,width,height,frame,cuts[part+1]);
+                        textInputs.Add(input);
+                        input.AddArguments(args);
+                    }else args.AddRange(["-threads","2","-i",c.Graphic?images[c]:Path.GetFullPath(c.FilePath)]);
                     string Overlay(Clip c,int index,string source,bool incoming){
                         var b=c.Bounds(projectWidth,projectHeight);
                         double sx=(double)width/projectWidth,sy=(double)height/projectHeight;
@@ -239,7 +244,7 @@ static partial class Engine
                 else args.AddRange(["-c:v","libx264","-preset","veryfast","-bf","0"]);
                 args.AddRange(["-crf",crf,"-pix_fmt","yuv420p","-ac","2","-ar","48000","-c:a","pcm_s16le",Path.Combine(folder,name)]);
                 try{
-                    await ExecuteCore("ffmpeg",token,args.ToArray(),n=>
+                    await RenderSegment(textInputs,token,args.ToArray(),n=>
                         progress?.Report(Math.Min(frame+n,cuts[part+1])/(double)(cuts[^1]+1)));
                 }catch(IOException ex){
                     var names=spans.Where(s=>s.start<=frame && frame<s.stop).Select(s=>s.clip.Name);

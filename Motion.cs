@@ -16,6 +16,7 @@ public partial class Editor
     }
     static void ApplyMotion(FrameworkElement view,Clip c,double time,int width){
         view.Opacity=c.Box?.Opacity??1;
+        if(TextMotion.Active(c)){TextMotion.Apply(view,c,time);return;}
         if(c.Enter=="None" && c.Exit=="None"){
             if(view.RenderTransform is TransformGroup)view.RenderTransform=new RotateTransform(c.Box?.Rotation??0);
             return;
@@ -35,6 +36,7 @@ public partial class Editor
     }
     void MotionClick(object sender,RoutedEventArgs e){
         if(!CanEdit() || Current is not Clip c || !CanAnimate(c))return;
+        if(c.Kind is "Text" or "Caption"){TextMotionDialog(c);return;}
         var dialog=PanelDialog("Animate layer",out var body,480);
         var stage=new Canvas{Width=projectWidth,Height=projectHeight,ClipToBounds=true,Background=ColorOf(background)};
         var view=Composition.Layout(c,c.Bounds(projectWidth,projectHeight),c.Graphic?null:new Image{Source=c.Poster,Stretch=Stretch.Fill});
