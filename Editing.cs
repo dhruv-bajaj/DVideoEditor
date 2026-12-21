@@ -31,6 +31,7 @@ public partial class Editor
         return true;
     }
     bool Commit(List<Clip> edits,int active,bool multi=false){
+        if(edits.Any(c=>c.Until>MaxSeconds+Eps)){Status.Text="Projects can be up to four hours long";return false;}
         if(clips.Any(c=>Locked(c) && !edits.Contains(c))){Status.Text="Unlock the affected clip or track first";return false;}
         if(!Valid(edits)){Status.Text="Check source bounds and same-track overlaps.";return false;}
         Remember();
@@ -53,7 +54,7 @@ public partial class Editor
     bool Replace(Clip next){
         if(!CanEdit() || Current is not Clip old)return false;
         var edits=clips.ToList();
-        if(Ripple.IsChecked==true && old.Track==0){
+        if(Ripple.IsChecked==true && old.Track==0 && !(old.Kind=="Image" && old.At!=next.At && Math.Abs(old.Until-next.Until)<Eps)){
             double delta=next.Length-old.Length;
             if(next.Start!=old.Start && next.At!=old.At)next=next with{At=old.At};
             for(int i=0;i<edits.Count;i++)
@@ -96,9 +97,11 @@ public partial class Editor
         Commit(edits,Index+1);
     }
     void TrimStart(object sender,RoutedEventArgs e){
+        if(Current is {Kind:"Image"} still && cursor<still.Until){Replace(StillStart(still,Frame(cursor)));return;}
         if(Current is Clip c)Replace(c with{At=Frame(cursor),Start=c.Start+(Frame(cursor)-c.At)*c.Speed});
     }
     void TrimEnd(object sender,RoutedEventArgs e){
+        if(Current is {Kind:"Image"}){ImageEnd(Frame(cursor));return;}
         if(Current is Clip c)Replace(c with{End=c.Start+(Frame(cursor)-c.At)*c.Speed});
     }
     void Reset(object sender,RoutedEventArgs e){

@@ -15,7 +15,7 @@ public partial class Editor
     double Seconds(double x)=>Math.Max(0,(x-Pad)/Scale);
     static string Clock(double seconds){
         int frames=(int)Math.Round(30*seconds);
-        return $"{frames/1800}:{frames/30%60:00}.{frames%30:00}";
+        return $"{frames/108000:00}:{frames/1800%60:00}:{frames/30%60:00}:{frames%30:00}";
     }
     TrackInfo[] Rows=>tracks.OrderByDescending(t=>t.Id).ToArray();
     int? RowAt(double y)=>Rows.ElementAtOrDefault((int)Math.Floor((y-Ruler)/Row))?.Id;
@@ -92,8 +92,8 @@ public partial class Editor
                     TextTrimming=TextTrimming.CharacterEllipsis,FontSize=12}};
             b.Click+=(_,_)=>TrackMenu(track,b);
             Labels.Children.Add(b);Canvas.SetTop(b,y-top);
-            Put(new Border{Width=Math.Max(0,Lane.Width-Pad),Height=Row-4,Background=ColorOf(track.Id<0?"#1E393F":"#203643"),
-                ToolTip="Drag to select clips  ·  Shift to extend selection  ·  Right-click for options",CornerRadius=new(6)},Pad,y+2);
+            Put(new Border{Width=Rail.ViewportWidth+20,Height=Row-4,Background=ColorOf(track.Id<0?"#1E393F":"#203643"),
+                ToolTip="Drag to select clips  ·  Shift to extend selection  ·  Right-click for options",CornerRadius=new(6)},Math.Max(Pad,left-10),y+2);
             if(!clips.Any(c=>c.Track==track.Id))
                 Put(new TextBlock{Foreground=ColorOf("#AEC6D0"),Text=track.Id<0?"Drop audio here":track.Id==0?"Import media or drop a clip here":"Drop a video or image here"},left+24,y+18);
         }
@@ -104,14 +104,17 @@ public partial class Editor
             if(start+width<left-11 || start>right)continue;
             int r=Array.FindIndex(rows,t=>t.Id==c.Track);
             if(r<0)continue;
+            double trim=Math.Max(0,left-start-12);
+            double displayWidth=Math.Min(width-trim,right-start-trim+12);
             var strip=new Grid{ClipToBounds=true};
             if(c.Poster!=null)strip.Background=new ImageBrush(c.Poster){TileMode=TileMode.Tile,ViewportUnits=BrushMappingMode.Absolute,
-                Viewport=new Rect(0,0,93,52),Stretch=Stretch.UniformToFill};
+                Viewport=new Rect(-(trim%93),0,93,52),Stretch=Stretch.UniformToFill};
             bool active=selection.Contains(i);
             if(start+width<=right+11 && CanTransition(i))joins.Add((i,start+width,Ruler+r*Row));
             bool sound=c.Kind=="Audio" || (c.Kind=="Video" && c.Audio);
             if(sound && !c.Missing && width>6 && start+width>left)
-                DrawWaveform(strip,c,width,Math.Max(0,left-start),Math.Min(width,right-start));
+                DrawWaveform(strip,c with{Start=c.Start+trim/Scale*c.Speed,End=c.Start+(trim+displayWidth)/Scale*c.Speed},
+                    displayWidth,0,displayWidth);
             var color=c.LabelColor is { Length:7 } hex && hex[0]=='#' && hex.Skip(1).All(Uri.IsHexDigit)?ColorOf(hex):null;
             var accent=active?ColorOf("#9CEFD5"):color??ColorOf(c.Track<0?"#449B95":"#678799");
             if(color!=null)strip.Children.Add(new Border{Height=5,VerticalAlignment=VerticalAlignment.Top,Background=color});
@@ -126,11 +129,11 @@ public partial class Editor
                 foreach(var side in new[]{HorizontalAlignment.Left,HorizontalAlignment.Right})
                     strip.Children.Add(new Border{Width=7,HorizontalAlignment=side,Background=accent,
                         Child=new Border{Width=2,Height=15,Background=ColorOf("#1C333B")}});
-            Put(new Border{Width=Math.Max(1,width),Height=Row-4,CornerRadius=new(5),BorderBrush=accent,BorderThickness=new(active?2:1),
+            Put(new Border{Width=Math.Max(1,displayWidth),Height=Row-4,CornerRadius=new(5),BorderBrush=accent,BorderThickness=new(active?2:1),
                 Opacity=rows[r].Hidden?.5:1,Background=ColorOf(c.Missing?"#883344":tint),
                 Child=strip,ToolTip=label+"   "+Clock(c.At)+" – "+Clock(c.Until)+"\n"+
                 (Locked(c)?"Unlock to edit":"S  Split   ·   Ctrl+D  Duplicate   ·   Delete  Remove"+
-                    (sound?"   ·   M  Mute":""))+"\nRight-click for options"},start,Ruler+r*Row+2);
+                    (sound?"   ·   M  Mute":""))+"\nRight-click for options"},start+trim,Ruler+r*Row+2);
         }
         foreach(var (index,x,y) in joins){
             var c=clips[index];
@@ -150,13 +153,13 @@ public partial class Editor
         var corner=new Border{Background=ColorOf("#182F3C"),Width=151,Height=Ruler,
             Child=new TextBlock{Text="TRACKS    ·    "+tracks.Count,FontSize=11,Foreground=ColorOf("#9EBAC5"),Margin=new(12,8,0,0)}};
         Labels.Children.Add(corner);
-        Put(new Border{Width=Lane.Width,Height=Ruler,Background=ColorOf("#10212B")},0,top);
+        Put(new Border{Width=Rail.ViewportWidth+10,Height=Ruler,Background=ColorOf("#10212B")},left,top);
         double unit=Math.Pow(10,Math.Floor(Math.Log10(96/Scale)));
         double step=new[]{1,2,5,10}.First(n=>n*unit*Scale>=96)*unit/5;
         for(long n=Math.Max(0,(long)(left/Scale/step)-5);X(n*step)<right+10;n++){
             double x=X(n*step);
             Put(new Border{Width=1,Height=n%5==0?13:6,Background=ColorOf("#7995A2")},x,top+(n%5==0?16:23));
-            if(n%5==0)Put(new TextBlock{Text=$"{n*step:0.###}s",Foreground=ColorOf("#BDCFDA"),FontSize=11},x+3,top+9);
+            if(n%5==0)Put(new TextBlock{Text=n*step>=60?Clock(n*step):$"{n*step:0.###}s",Foreground=ColorOf("#BDCFDA"),FontSize=11},x+3,top+9);
         }
         head.Height=Math.Max(1,Lane.Height-top-9);
         Put(head,0,top+9);Put(cap,0,top);
@@ -263,8 +266,8 @@ public partial class Editor
         if(Math.Abs(p.X-origin)<3 && RowAt(p.Y)==c.Track){pending=null;ghost.Visibility=Visibility.Hidden;return;}
         int track=RowAt(p.Y)??c.Track;
         if(mode==ActionMode.Start){
-            var t=Math.Clamp(Magnet(c.At+delta),Math.Max(0,c.At-c.Start/c.Speed),Math.Max(c.At,c.Until-1d/30));
-            pending=c with{At=t,Start=Math.Max(0,c.Start+(t-c.At)*c.Speed)};
+            var t=Math.Clamp(Magnet(c.At+delta),c.Kind=="Image"?0:Math.Max(0,c.At-c.Start/c.Speed),Math.Max(c.At,c.Until-1d/30));
+            pending=c.Kind=="Image"?StillStart(c,t):c with{At=t,Start=Math.Max(0,c.Start+(t-c.At)*c.Speed)};
         }else if(mode==ActionMode.End){
             double end=c.Start+(Magnet(c.Until+delta)-c.At)*c.Speed;
             if(c.Graphic || c.Kind is "Image" or "Background")c=c with{Duration=Math.Max(c.Duration,end)};

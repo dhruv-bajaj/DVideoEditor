@@ -28,6 +28,7 @@ public partial class Editor
         Compact.Content=ThumbnailVisibility==Visibility.Visible?"List":"Cards";
     }
     void SetupLibrary(){
+        Library.SelectionMode=SelectionMode.Extended;
         SearchBox.TextChanged+=(_,_)=>RefreshMedia();
         FilterBox.SelectionChanged+=(_,_)=>RefreshMedia();
         Library.PreviewMouseLeftButtonDown+=(_,e)=>grab=e.GetPosition(Library);
@@ -35,7 +36,10 @@ public partial class Editor
             if(e.LeftButton!=MouseButtonState.Pressed || grab==null || Library.SelectedItem is not Clip c)return;
             if((e.GetPosition(Library)-grab.Value).Length<6)return;
             grab=null;
-            if(!c.Missing)DragDrop.DoDragDrop(Library,new DataObject("Luma.Media",c.Id),DragDropEffects.Copy);
+            var group=Library.SelectedItems.Cast<Clip>().ToArray();
+            if(group.Length>1 && group.All(x=>x.Kind=="Audio" && !x.Missing))
+                DragDrop.DoDragDrop(Library,new DataObject(DataFormats.FileDrop,group.Select(x=>x.FilePath).ToArray()),DragDropEffects.Copy);
+            else if(!c.Missing)DragDrop.DoDragDrop(Library,new DataObject("Luma.Media",c.Id),DragDropEffects.Copy);
         };
         Library.PreviewMouseRightButtonDown+=(_,e)=>{
             if(ItemsControl.ContainerFromElement(Library,e.OriginalSource as DependencyObject) is ListBoxItem item)item.IsSelected=true;
@@ -65,24 +69,31 @@ public partial class Editor
         if(selected!=null)Library.SelectedItem=assets.Find(c=>c.Id==selected.Id);
     }
     async void Import(object sender,RoutedEventArgs e){
-        var d=new OpenFileDialog{Multiselect=true,Filter=MediaTypes,Title="Import media • Up to 500 MB per file"};
+        var d=new OpenFileDialog{Multiselect=true,Filter=MediaTypes,Title="Import media"};
         if(d.ShowDialog(this)==true)await LoadVideos(d.FileNames);
     }
     async void Dropped(object sender,DragEventArgs e){
         if(!Workspace.IsEnabled)return;
         e.Handled=true;
-        if(e.Data.GetData(DataFormats.FileDrop) is string[] files){await LoadVideos(files);return;}
+        var point=e.GetPosition(Lane);
+        var targetTrack=point.X>=Rail.HorizontalOffset && point.X<Rail.HorizontalOffset+Rail.ViewportWidth &&
+            point.Y>=Rail.VerticalOffset+Ruler && point.Y<Rail.VerticalOffset+Rail.ViewportHeight?RowAt(point.Y):null;
+        if(e.Data.GetData(DataFormats.FileDrop) is string[] files){
+            await LoadVideos(files,targetTrack,targetTrack.HasValue?Frame(Seconds(point.X)):Frame(cursor),true);
+            return;
+        }
         if(e.Data.GetDataPresent("Luma.Media") && e.Data.GetData("Luma.Media") is string id &&
            assets.Find(c=>c.Id==id) is Clip c){
-            var p=e.GetPosition(Lane);
-            if(Lane.IsMouseOver && RowAt(p.Y) is int target)PlaceClip(c,target,Frame(Seconds(p.X)));
+            if(c.Kind=="Audio")await LoadVideos([c.FilePath],targetTrack,targetTrack.HasValue?Frame(Seconds(point.X)):Frame(cursor),true);
+            else if(targetTrack is int target)PlaceClip(c,target,Frame(Seconds(point.X)));
             else AddClip(c);
         }
     }
     static void CheckSize(string path){
-        if(new FileInfo(path).Length>500_000_000)throw new IOException("Exceeds 500 MB per file.");
+        using var input=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite);
+        if(input.Length==0)throw new IOException("This file is empty.");
     }
-    Task LoadVideos(string[] paths)=>Run(async ()=>{
+    Task LoadVideos(string[] paths,int? dropTrack=null,double dropTime=0,bool dropped=false)=>Run(async ()=>{
         var errors=new List<string>();
         var batch=new List<Clip>();
         using var cancel=new CancellationTokenSource();
@@ -103,19 +114,48 @@ public partial class Editor
         if(batch.Count>0){
             Remember();
             int first=-1;
+            double audioAt=dropTime;
+            int stacked=0;
             foreach(var c in batch){
                 if(!assets.Any(a=>a.Id==c.Id))assets.Add(c);
-                int lane=DefaultLane(c);
-                if(!TrackBy(lane).Locked && Compatible(c,lane)){
-                    if(Starter && lane==0){clips.Remove(clips.First(x=>x.Track==0));if(first>0)first--;}
+                if(dropped && c.Kind=="Audio"){
+                    if(audioAt+c.Length>MaxSeconds+Eps){
+                        errors.Add(c.Name+" — Added to library only. Audio would exceed four hours.");continue;
+                    }
+                    var free=tracks.Where(t=>t.Id<0 && !t.Locked && !clips.Any(x=>
+                        x.Track==t.Id && x.At<audioAt+c.Length-Eps && audioAt<x.Until-Eps))
+                        .OrderByDescending(t=>t.Id==dropTrack).ThenBy(t=>TrackSilent(t.Id)).FirstOrDefault();
+                    if(free==null && tracks.Count>=20){
+                        errors.Add(c.Name+" — Added to library only. No free audio track.");continue;
+                    }
                     if(first<0)first=clips.Count;
-                    clips.Add(c with{Track=lane,At=Tail(lane)});
+                    clips.Add(c with{Track=free?.Id??NewTrack(true),At=audioAt});
+                    stacked++;
+                    continue;
                 }
+                int lane=dropTrack??DefaultLane(c);
+                bool replace=Starter && lane==0;
+                double at=dropTrack.HasValue?dropTime:replace?0:Tail(lane);
+                string reason="";
+                if(TrackBy(lane).Locked || !Compatible(c,lane) || (replace && clips.Any(x=>x.Track==0 && Locked(x))))
+                    reason="Choose an unlocked track of the same type.";
+                else if(at+c.Length>MaxSeconds+Eps)reason="This would exceed four hours.";
+                else if(!replace && clips.Any(x=>x.Track==lane && x.At<at+c.Length-Eps && at<x.Until-Eps))
+                    reason="This position overlaps another clip.";
+                if(reason!=""){
+                    errors.Add(c.Name+" — Added to library only. "+reason);
+                    continue;
+                }
+                if(replace){clips.Remove(clips.First(x=>x.Track==0));if(first>0)first--;}
+                if(first<0)first=clips.Count;
+                clips.Add(c with{Track=lane,At=at});
+                dropTime=at+c.Length;
             }
             SearchBox.Clear(); FilterBox.SelectedIndex=0;
             RefreshMedia();
             Library.SelectedItem=batch[0];
             Select(first);
+            if(stacked>0)Rail.ScrollToBottom();
             ProjectChanged();
         }
         Status.Text=$"Imported {batch.Count} of {paths.Length}"+(cancel.IsCancellationRequested?" • Canceled":"");
@@ -136,6 +176,8 @@ public partial class Editor
         else Status.Text="Select a media item first";
     }
     void AddClip(Clip c){
+        if(c.Length>MaxSeconds+Eps){Status.Text="Projects can be up to four hours long";return;}
+        if(c.Missing){Status.Text="Relink the file first";return;}
         if(c.Kind=="Audio" && !tracks.Any(t=>t.Id<0 && !t.Locked) && tracks.Count<20){
             Remember();
             clips.Add(c with{Track=NewTrack(true),At=0});

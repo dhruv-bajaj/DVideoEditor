@@ -89,6 +89,9 @@ public partial class Editor
         if(!Enumerable.Range(0,3).Any(i=>ExportSize(doc.Width,doc.Height,i)==(job.Width,job.Height)))
             throw new InvalidDataException("Invalid resolution for this snapshot.");
         var dir=Path.GetDirectoryName(job.Path)!;
+        if(doc.Media.Concat(doc.Timeline).Any(c=>c.SourceFile &&
+            string.Equals(Path.GetFullPath(c.FilePath),Path.GetFullPath(job.Path),StringComparison.OrdinalIgnoreCase)))
+            throw new IOException("Choose a different file to protect your source media.");
         using(var test=new FileStream(Path.Combine(dir,Guid.NewGuid()+".tmp"),FileMode.CreateNew,FileAccess.Write,
             FileShare.None,4096,FileOptions.DeleteOnClose)){}
         long bytes=EstimatedBytes(doc,job.Width,job.Height,job.Quality);

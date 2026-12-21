@@ -91,9 +91,9 @@
       <TextBlock x:Name="Caption" Margin="7,0" VerticalAlignment="Center" TextAlignment="Center" Text="Preview" TextTrimming="CharacterEllipsis"/>
      </DockPanel>
      <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,8,0,0">
-      <TextBlock x:Name="Time" VerticalAlignment="Center" Text="0:00.0" FontFamily="Consolas"/>
+      <TextBlock x:Name="Time" VerticalAlignment="Center" Text="0:00.0" FontSize="11" FontFamily="Consolas"/>
       <Button Content="−1f" Click="PreviousFrame"/><Button x:Name="PlayButton" Content="▶" Click="Play" ToolTip="Play or pause (Space)" Style="{StaticResource Primary}" FontSize="17" Padding="15,6" Margin="12,1"/>
-      <Button Content="+1f" Click="NextFrame"/><Button Content="⛶" Click="Fullscreen" ToolTip="Clean preview (F11) • Space to play, arrows to seek, Home to restart"/><TextBlock x:Name="Total" VerticalAlignment="Center" Text="0:00.0" Foreground="{StaticResource Muted}" FontFamily="Consolas"/>
+      <Button Content="+1f" Click="NextFrame"/><Button Content="⛶" Click="Fullscreen" ToolTip="Clean preview (F11) • Space to play, arrows to seek, Home to restart"/><TextBlock x:Name="Total" VerticalAlignment="Center" Text="0:00.0" Foreground="{StaticResource Muted}" FontSize="11" FontFamily="Consolas"/>
      </StackPanel>
      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,5">
       <Button Content="Text" Click="TextClick" ToolTip="Add a title or body text"/>
@@ -131,6 +131,7 @@
        <StackPanel x:Name="TitlePanel" Visibility="Collapsed"/>
        <StackPanel x:Name="TimingPanel">
        <TextBlock Text="Project settings" Style="{StaticResource Section}"/>
+       <TextBlock Text="Up to 4 hours  •  20 tracks" Style="{StaticResource Note}"/>
        <TextBlock Text="Canvas size" Style="{StaticResource Note}"/>
        <StackPanel Orientation="Horizontal" Margin="4,0,4,9">
         <TextBlock Text="{Binding Width,ElementName=Stage}" FontWeight="SemiBold"/><TextBlock Text=" × "/><TextBlock Text="{Binding Height,ElementName=Stage}" FontWeight="SemiBold"/>

@@ -81,6 +81,7 @@ public partial class Editor
         if(!edits.SequenceEqual(clips))Commit(edits,Index);
     }
     int CreateCaptionTrack(IEnumerable<Subtitle> cues){
+        if(cues.Any(c=>c.End>MaxSeconds+Eps))throw new InvalidOperationException("Captions must end within four hours.");
         if(tracks.Count>=20)throw new InvalidOperationException("Remove a track before creating another.");
         Remember();
         int id=NewTrack(false);

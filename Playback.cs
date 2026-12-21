@@ -18,6 +18,9 @@ public partial class Editor
         public Clip Clip { get; } = clip;
         public FrameworkElement? View;
         public MediaElement? Player;
+        public MediaPlayer? AudioPlayer;
+        public Canvas? Host;
+        public bool Warming,Running;
         public bool Opening, Buffering, Failed;
         public bool Active;
     }
@@ -44,6 +47,8 @@ public partial class Editor
             waveStop.Cancel();
             Pause();
             foreach (var layer in layers.Values) ReleaseLayer(layer);
+            foreach (var layer in upcoming.Values) ReleaseLayer(layer);
+            upcoming.Clear();
             layers.Clear();
         };
         RefreshPreview();
@@ -67,11 +72,23 @@ public partial class Editor
             if (!layers.TryGetValue(c.Track, out var layer) || !ReferenceEquals(c, layer.Clip))
             {
                 if (layer != null) ReleaseLayer(layer);
-                layer = new PreviewLayer(c);
+                bool warmed=upcoming.TryGetValue(c.Track,out var next) && ReferenceEquals(next.Clip,c);
+                layer = warmed ? next! : new PreviewLayer(c);
                 layers[c.Track] = layer;
-                OpenLayer(layer);
+                if(warmed){
+                    upcoming.Remove(c.Track);
+                    layer.Warming=false;
+                    ResetHost(layer.Host!);
+                    if(layer.Player!=null && !layer.Opening && !layer.Failed && playing && !layer.Running){
+                        layer.Player.Play();layer.Running=true;
+                    }
+                }else OpenLayer(layer);
             }
             layer.Active = true;
+            if(layer.AudioPlayer is MediaPlayer sound){
+                sound.Volume=AudioMix.Level(c,time,clips,TrackSilent);
+                continue;
+            }
             if (layer.View == null) continue;
             ApplyMotion(layer.View,c,time,projectWidth);
             if(!visible)layer.View.Opacity=0;
@@ -86,7 +103,7 @@ public partial class Editor
             layers.Remove(pair.Key);
             ReleaseLayer(pair.Value);
         }
-        UpdateTransitions();
+        UpdateTransitions(force);
         SyncPreview(force || !playing);
         Handles.Visibility=playing?Visibility.Hidden:Visibility.Visible;
         if(!playing)UpdateCanvasTools();
@@ -95,8 +112,9 @@ public partial class Editor
     void ReleaseLayer(PreviewLayer layer)
     {
         layer.Active = false;
+        layer.AudioPlayer?.Close();
         if (layer.Player is MediaElement player) player.Close();
-        if (layer.View != null) Stage.Children.Remove(layer.View);
+        if (layer.Host != null) Stage.Children.Remove(layer.Host);
     }
 
     void OpenLayer(PreviewLayer layer)
@@ -107,6 +125,27 @@ public partial class Editor
         {
             layer.Failed = true;
             Status.Text = $"Missing file • Relink {c.Name} in Media";
+            return;
+        }
+        if(c.Kind=="Audio"){
+            // No visual or layout dependency for standalone sound, including voiceovers.
+            var sound=new MediaPlayer{Volume=0};
+            layer.AudioPlayer=sound;
+            layer.Active=true;
+            layer.Opening=true;
+            sound.MediaOpened+=(_,_)=>{
+                if(!layer.Active)return;
+                layer.Opening=false;
+                sound.SpeedRatio=c.Speed;
+                SyncPreview(true);
+            };
+            sound.MediaFailed+=(_,_)=>{
+                if(!layer.Active)return;
+                layer.Failed=true;
+                Status.Text=$"Cannot preview audio for {c.Name}. Video will continue.";
+                SyncPreview(false);
+            };
+            sound.Open(new Uri(c.FilePath));
             return;
         }
         if(c.Graphic)layer.View=Composition.Layout(c,box);
@@ -130,19 +169,23 @@ public partial class Editor
                 layer.Opening = false;
                 player.SpeedRatio = c.Speed;
                 Composition.Position(layer.View,box);
+                if(layer.Warming){
+                    player.Position=TimeSpan.FromSeconds(Math.Clamp(c.Start+(PreviewTime-c.At)*c.Speed,0,c.End));
+                    return;
+                }
                 ApplyMotion(layer.View,c,PreviewTime,projectWidth);
                 if (c.Kind=="Audio" || tracks.Find(t=>t.Id==c.Track)?.Hidden==true)layer.View.Opacity=0;
                 SyncPreview(true);
             };
             player.BufferingStarted += (_, _) =>
             {
-                if (!layer.Active) return;
+                if (!layer.Active || layer.Warming) return;
                 layer.Buffering = true;
                 SyncPreview(false);
             };
             player.BufferingEnded += (_, _) =>
             {
-                if (!layer.Active) return;
+                if (!layer.Active || layer.Warming) return;
                 layer.Buffering = false;
                 SyncPreview(true);
             };
@@ -155,11 +198,21 @@ public partial class Editor
             };
         }
         layer.View.IsHitTestVisible = false;
-        Panel.SetZIndex(layer.View, c.Track);
-        Stage.Children.Add(layer.View);
+        layer.Host=FrameHost(layer.View);
+        Panel.SetZIndex(layer.Host, c.Track);
+        Stage.Children.Add(layer.Host);
         if (layer.Player is MediaElement media)
         {
             layer.Active = true;
+            if(c.Kind=="Video" && c.Poster!=null){
+                // Keep a decoded sample over the player while WPF starts presenting frames.
+                var still=StillLayer(c);
+                layer.Host.Children.Insert(1,still);
+                media.MediaOpened+=async (_,_)=>{
+                    await System.Threading.Tasks.Task.Delay(110);
+                    if(layer.Active && !layer.Failed)layer.Host.Children.Remove(still);
+                };
+            }
             media.Source = new Uri(c.FilePath);
             media.Pause();
         }
@@ -169,14 +222,14 @@ public partial class Editor
     {
         frameTimer.Stop();
         playbackClock.Reset();
-        foreach (var layer in layers.Values)
-            if (!layer.Failed && !layer.Opening) layer.Player?.Pause();
+        foreach (var layer in layers.Values.Concat(upcoming.Values))
+            if (!layer.Failed && !layer.Opening){layer.Player?.Pause();layer.AudioPlayer?.Pause();layer.Running=false;}
     }
 
     void SyncPreview(bool seek)
     {
-        // A slow source stalls all tracks at the same cursor, including audio.
-        ready = !layers.Values.Any(l => !l.Failed && (l.Opening || l.Buffering));
+        // A pending sound decoder must never block the timeline. It joins at the current frame.
+        ready = !layers.Values.Any(l => l.AudioPlayer==null && !l.Failed && (l.Opening || l.Buffering));
         if (!ready)
         {
             if (playbackClock.IsRunning) FreezePlayers();
@@ -188,12 +241,19 @@ public partial class Editor
         lastSync = cursor;
         foreach (var layer in layers.Values)
         {
-            if (layer.Player is not MediaElement player || layer.Failed) continue;
+            if (layer.Failed || layer.Opening) continue;
             var c = layer.Clip;
             double expected = Math.Clamp(c.Start + (PreviewTime - c.At) * c.Speed, c.Start, c.End);
+            if(layer.AudioPlayer is MediaPlayer sound){
+                if(seek || start || !layer.Running || Math.Abs(sound.Position.TotalSeconds-expected)>.1*c.Speed)
+                    sound.Position=TimeSpan.FromSeconds(expected);
+                if(playing && !layer.Running){sound.Play();layer.Running=true;}
+                continue;
+            }
+            if(layer.Player is not MediaElement player)continue;
             if (seek || start || Math.Abs(player.Position.TotalSeconds - expected) > .10 * c.Speed)
                 player.Position = TimeSpan.FromSeconds(expected);
-            if (start) player.Play();
+            if (playing && !layer.Running){player.Play();layer.Running=true;}
         }
         if (!start) return;
         playbackOrigin = cursor;
@@ -214,8 +274,13 @@ public partial class Editor
     void StartPlayback()
     {
         if (Duration <= 0 || playing) return;
-        if (cursor >= Duration) cursor = 0;
+        if (cursor >= Duration-Eps){
+            cursor = 0;
+            foreach(var layer in layers.Values)ReleaseLayer(layer);
+            layers.Clear();
+        }
         playing = true;
+        RefreshContextBar();
         PlayButton.Content = "Ⅱ";
         RefreshPreview(true);
         ShowHead(true);

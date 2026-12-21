@@ -96,8 +96,8 @@ public partial class Editor
         int offset=tracks.Max(t=>t.Id);
         var fragment=DesignClips(design,projectWidth,projectHeight);
         var extra=DesignTracks(fragment,offset,design.Name).Skip(1).ToList();
-        if(tracks.Count+extra.Count>20 || Math.Max(Duration,at+design.Length)>600){
-            Status.Text="Template would exceed 20 tracks or 10 minutes";return false;
+        if(tracks.Count+extra.Count>20 || Math.Max(Duration,at+design.Length)>MaxSeconds+Eps){
+            Status.Text="Template would exceed 20 tracks or four hours";return false;
         }
         var next=at==0 && Starter?new List<Clip>():clips.ToList();
         int first=next.Count;

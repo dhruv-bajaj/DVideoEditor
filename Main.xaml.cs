@@ -38,6 +38,10 @@ public record Clip(string FilePath, double Duration, bool Audio, double Start, d
     public bool Duck {get;init;}
     public string Transition {get;init;}="None";
     public double TransitionSeconds {get;init;}=.5;
+    public string Direction {get;init;}="Left";
+    public string FadeColor {get;init;}="#000000";
+    public double Intensity {get;init;}=1;
+    public bool TransitionEase {get;init;}
     [JsonIgnore] public bool Graphic=>Kind is "Text" or "Shape" or "Caption";
     [JsonIgnore] public bool SourceFile=>Kind is "Video" or "Audio" or "Image";
     public TransformSpec Bounds(int width,int height)=>Box??new(0,0,width,height);
@@ -60,6 +64,7 @@ public record Clip(string FilePath, double Duration, bool Audio, double Start, d
 
 public partial class Editor : Window
 {
+    internal const double MaxSeconds=4*60*60;
     readonly ObservableCollection<Clip> clips = new();
     readonly List<TrackInfo> tracks=[new(0,"Main video")];
     readonly HashSet<int> selection=new();
@@ -73,14 +78,23 @@ public partial class Editor : Window
     public static void Main(string[] args)
     {
         CultureInfo.CurrentCulture=CultureInfo.InvariantCulture;
+        if(args.Length==2 && args[0]=="--duration-test"){
+            var path=Path.Combine(args[1],"four-hours.mp4");
+            if(File.Exists(path))throw new IOException("Choose a fresh test directory.");
+            var still=new Clip("",MaxSeconds,false,0,MaxSeconds){Kind="Background"};
+            Engine.Render([still],path,64,36,"#316494","Low").GetAwaiter().GetResult();
+            return;
+        }
         if(args.Length==3 && args[0]=="--test"){
             var sample=Engine.Probe(args[1]).GetAwaiter().GetResult();
             Engine.Render([sample with {End=0.6},sample with {At=.6,Start=0.2,End=1}],args[2]).GetAwaiter().GetResult();
             return;
         }
         var app=new Application();
-        var window=new Editor(args.Length>0 && args[0] is "--preview-test" or "--r2-test" or "--r3-test" or "--r4-test" or "--r5-test");
-        if(args.Length==2 && args[0] is "--r2-test" or "--r3-test" or "--r4-test" or "--r5-test")window.Loaded+=async (_,_)=>await window.TestR3(args[1],args[0] is "--r4-test" or "--r5-test",args[0]=="--r5-test");
+        InstallTheme(app);
+        int suite=args.Length==2?Array.IndexOf(new[]{"--r2-test","--r3-test","--r4-test","--r5-test","--r6-test"},args[0]):-1;
+        var window=new Editor(suite>=0 || (args.Length>0 && args[0]=="--preview-test"));
+        if(suite>=0)window.Loaded+=async (_,_)=>await window.TestR3(args[1],suite>=2,suite>=3,suite>=4);
         if(args.Length==2 && args[0]=="--preview-test"){
             window.Loaded+=async (_,_)=>{
                 await window.LoadVideos([args[1]]);

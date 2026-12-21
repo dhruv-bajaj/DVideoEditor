@@ -27,6 +27,7 @@ public partial class Editor
     double? guideX,guideY;
 
     void SetupCanvasTools(){
+        SetupContextBar();
         Handles.Focusable=true; Handles.ClipToBounds=true; Handles.Background=Brushes.Transparent;
         Handles.MouseLeftButtonDown+=BeginBox;
         Handles.MouseMove+=MoveBox;
@@ -168,6 +169,7 @@ public partial class Editor
         return CenterOf(b)+Turn(new Vector(0,-b.H/2+Math.Min(d,b.H*.33)),b.Rotation);
     }
     void Outline(){
+        RefreshContextBar();
         Handles.Children.Clear();
         if(playing)return;
         double u=ScreenUnit();
@@ -197,10 +199,10 @@ public partial class Editor
         var b=c.Bounds(projectWidth,projectHeight);
         return Array.FindIndex(Corners(b).Append(RotationPoint(b)).ToArray(),pt=>(pt-p).Length<=10*ScreenUnit());
     }
-    int HitLayer(Point p){
+    int HitLayer(Point p,bool includeLocked=false){
         foreach(int i in VisibleIndices()){
             var c=clips[i];
-            if(Locked(c) || c.Kind=="Background")continue;
+            if((!includeLocked && Locked(c)) || c.Kind=="Background")continue;
             var b=c.Bounds(projectWidth,projectHeight);
             var v=Turn(p-CenterOf(b),-b.Rotation);
             if(Math.Abs(v.X)<=b.W/2 && Math.Abs(v.Y)<=b.H/2)return i;

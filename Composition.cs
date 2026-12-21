@@ -116,6 +116,8 @@ public partial class Editor
     void InsertGraphic(string kind,ArtSpec art,TransformSpec box){
         Pause();
         var at=Frame(cursor);
+        var duration=Math.Min(5,MaxSeconds-at);
+        if(duration<1d/30-Eps){Status.Text="Place the playhead before the four-hour limit";return;}
         var lane=Rows.FirstOrDefault(t=>t.Id>0 && !t.Locked && !t.Hidden &&
             clips.Any(c=>c.Track==t.Id && c.Kind==kind) &&
             !clips.Any(c=>c.Track==t.Id && c.At<at+5-Eps && c.Until>at+Eps));
@@ -123,7 +125,7 @@ public partial class Editor
         Remember();
         int id=lane?.Id??NewTrack(false);
         if(lane==null)tracks[^1]=tracks[^1] with{Name=kind+" "+id};
-        clips.Add(new Clip("",5,false,0,5){Kind=kind,Art=art,Box=box,Track=id,At=at,
+        clips.Add(new Clip("",duration,false,0,duration){Kind=kind,Art=art,Box=box,Track=id,At=at,
             DisplayName=kind=="Shape"?art.Shape:art.Text});
         Select(clips.Count-1);
         ShowStyle(this,new RoutedEventArgs());

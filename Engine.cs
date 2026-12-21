@@ -124,6 +124,7 @@ static partial class Engine
         };
         destination=Path.GetFullPath(destination);
         foreach(var clip in clips){
+            if(clip.Until>Editor.MaxSeconds+.000001)throw new InvalidDataException("Export duration exceeds four hours.");
             if(!string.IsNullOrEmpty(clip.Slot))throw new InvalidDataException("Replace media slot "+clip.Slot+" before exporting.");
             if(clip.SourceFile && (clip.Missing || !File.Exists(clip.FilePath)))
                 throw new FileNotFoundException("Relink missing media before exporting: "+clip.FilePath);
@@ -139,7 +140,8 @@ static partial class Engine
         static long Frame(double t)=>(long)Math.Round(t*30,MidpointRounding.AwayFromZero);
         var spans=clips.Select(c=>(clip:c,start:Frame(c.At),stop:Math.Max(Frame(c.At)+1,Frame(c.At+c.Length))))
             .OrderBy(s=>s.clip.Track).ToArray();
-        var cuts=spans.SelectMany(s=>new[]{s.start,s.stop}).Append(0L).Distinct().Order().ToArray();
+        var cuts=spans.SelectMany(s=>new[]{s.start,s.stop}).Concat(spans.Where(s=>s.clip.Transition!="None")
+            .Select(s=>Math.Max(s.start,s.stop-Frame(TransitionFx.Length(s.clip))))).Append(0L).Distinct().Order().ToArray();
         string folder=Path.Combine(Path.GetTempPath(),"Luma-"+Guid.NewGuid());
         string output=Path.Combine(Path.GetDirectoryName(destination)!,Guid.NewGuid()+extension);
         Directory.CreateDirectory(folder);
@@ -177,7 +179,7 @@ static partial class Engine
                         args.AddRange(["-ss",Seconds(offset),"-t",Seconds(Math.Max(0.000001,c.End-offset))]);
                     }
                     args.AddRange(["-threads","2","-i",c.Graphic?images[c]:Path.GetFullPath(c.FilePath)]);
-                    string Overlay(Clip c,int index,string source,bool freeze){
+                    string Overlay(Clip c,int index,string source,bool incoming){
                         var b=c.Bounds(projectWidth,projectHeight);
                         double sx=(double)width/projectWidth,sy=(double)height/projectHeight;
                         int w=Math.Max(2,(int)Math.Round(b.W*sx)),h=Math.Max(2,(int)Math.Round(b.H*sy));
@@ -186,10 +188,12 @@ static partial class Engine
                         string angle=Seconds(b.Rotation*Math.PI/180);
                         string rotation=Math.Abs(b.Rotation)<.0001?"":$",rotate={angle}:ow=rotw({angle}):oh=roth({angle}):c=none";
                         string crop=b.CropW==1 && b.CropH==1?"":$"crop=iw*{Seconds(b.CropW)}:ih*{Seconds(b.CropH)}:iw*{Seconds(b.CropX)}:ih*{Seconds(b.CropY)},";
-                        var first=freeze?"trim=end_frame=1,":"";
-                        var (motion,shift)=MotionFilters(c,index,width,frame/30d-c.At,freeze);
+                        var first=incoming && (c.Start==0 || c.Kind=="Image")?"trim=end_frame=1,":"";
+                        var lead=incoming && c.Kind=="Video" && c.Start>0?Math.Max(0,c.At-frame/30d-c.Start/c.Speed):0;
+                        var pad=lead>0?$",tpad=start_mode=clone:start_duration={Seconds(lead)}":"";
+                        var (motion,shift)=MotionFilters(c,index,width,frame/30d-c.At,incoming);
                         filters.Add($"[{index}:V:0]{first}settb=AVTB,setpts=(PTS-STARTPTS)/{Seconds(c.Speed)},format=rgba,{crop}"+
-                            $"scale={w}:{h}:force_original_aspect_ratio={fit}:reset_sar=1,format=rgba,{bound},colorchannelmixer=aa={Seconds(b.Opacity)}{rotation}{motion}[fg{index}]");
+                            $"scale={w}:{h}:force_original_aspect_ratio={fit}:reset_sar=1,format=rgba,{bound},colorchannelmixer=aa={Seconds(b.Opacity)}{rotation}{motion}{pad}[fg{index}]");
                         filters.Add($"{source}[fg{index}]overlay={Seconds((b.X+b.W/2)*sx)}-w/2{shift}:{Seconds((b.Y+b.H/2)*sy)}-h/2:eof_action=repeat[v{index}]");
                         return $"[v{index}]";
                     }
@@ -202,20 +206,21 @@ static partial class Engine
                         voices++;
                     }
                     if(draw){
-                        var effect=TransitionFx.Filter(c.Transition);
-                        var next=effect==null?null:clips.FirstOrDefault(n=>!n.Hidden && TransitionFx.Adjacent(c,n));
+                        var next=c.Transition=="None"?null:clips.FirstOrDefault(n=>!n.Hidden && TransitionFx.Adjacent(c,n));
                         long duration=Math.Max(1,Frame(TransitionFx.Length(c)));
                         long start=span.stop-duration;
                         if(next==null || cuts[part+1]<=start)visual=Overlay(c,index,visual,false);
                         else{
-                            // Composite each side over the same lower tracks. Hold the incoming
-                            // first frame to preserve the cut without shortening the audio.
+                            // Use source preroll before the edit without moving the audio boundary.
                             filters.Add($"{visual}split=2[left{index}][right{index}]");
-                            if(next.Kind=="Video")args.AddRange(["-ss",Seconds(next.Start),"-t","1"]);
+                            if(next.Kind=="Video"){
+                                double available=Math.Min(next.Start,(span.stop-frame)/30d*next.Speed);
+                                args.AddRange(["-ss",Seconds(next.Start-available),"-t",Seconds(Math.Max(available,.12))]);
+                            }
                             args.AddRange(["-threads","2","-i",Path.GetFullPath(next.FilePath)]);
                             string left=Overlay(c,index,$"[left{index}]",false);
                             string right=Overlay(next,index+1,$"[right{index}]",true);
-                            filters.Add($"{left}{right}xfade=transition={effect}:duration={Seconds(duration/30d)}:offset={Seconds((start-frame)/30d)},format=yuv420p[fx{index}]");
+                            filters.Add(TransitionGraph(c,left,right,index,duration/30d,(start-frame)/30d));
                             visual=$"[fx{index}]";
                             index++;
                         }

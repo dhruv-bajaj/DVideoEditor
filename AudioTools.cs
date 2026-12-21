@@ -167,19 +167,7 @@ public partial class Editor
                     MessageBox.Show(this,ex.Message,"Choose another location");
                     continue;
                 }
-                await Run(async ()=>{
-                    var c=await Engine.Probe(save.FileName);
-                    if(c.Length<1d/30)throw new IOException("Recording too short. Try recording again.");
-                    var lane=FreeAudioTrack(at,at+c.Length);
-                    Remember();
-                    assets.Add(c);
-                    clips.Add(c with{At=at,Track=lane??NewTrack(true)});
-                    RefreshMedia();
-                    Select(clips.Count-1);
-                    ProjectChanged();
-                    Rail.ScrollToBottom();
-                    Status.Text="Voiceover added";
-                });
+                await Run(()=>AddVoiceover(save.FileName,at));
                 break;
             }
         }catch(Exception ex){MessageBox.Show(this,ex.Message,"Cannot save voiceover");}
@@ -190,6 +178,21 @@ public partial class Editor
     }
 
     readonly Dictionary<(string,string),byte[]> waveCache=new();
+    async Task AddVoiceover(string path,double at){
+        var c=await Engine.Probe(path);
+        if(c.Length<1d/30)throw new IOException("Recording too short. Try recording again.");
+        if(at+c.Length>MaxSeconds+Eps)throw new IOException("WAV saved. Trim it to fit within the four-hour timeline before importing.");
+        var lane=FreeAudioTrack(at,at+c.Length);
+        Remember();
+        assets.Add(c);
+        clips.Add(c with{At=at,Track=lane??NewTrack(true)});
+        RefreshMedia();
+        Select(clips.Count-1);
+        ProjectChanged();
+        Rail.ScrollToBottom();
+        Status.Text="Voiceover added";
+    }
+
     readonly SemaphoreSlim waveWorkers=new(2);
     readonly CancellationTokenSource waveStop=new();
     const int PeaksPerSecond=50;

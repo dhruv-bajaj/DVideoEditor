@@ -42,7 +42,7 @@ public partial class Editor
                !double.IsFinite(c.Until) || c.At<0 || c.Start<0 || c.End>c.Duration+.01 ||
                c.Length<1d/30-Eps || c.Speed is not (.5 or 1 or 1.5 or 2))
                 return (i,$"Check timing and source bounds for {c.Name}.",[]);
-            if(c.Until>600+Eps)return (i,"Trim the timeline to 10 minutes or less.",[]);
+            if(c.Until>MaxSeconds+Eps)return (i,"Trim the timeline to four hours or less.",[]);
             if(c.Transition!="None" && !doc.Timeline.Any(n=>TransitionFx.Adjacent(c,n)))
                 warnings.Add("A transition without an adjacent clip will be skipped.");
             if(c.Art is ArtSpec art && !Artwork.FontsAvailable.Contains(art.FontFamily,StringComparer.OrdinalIgnoreCase))
@@ -92,7 +92,8 @@ public partial class Editor
             void Describe(){
                 var (w,h)=ExportSize(doc.Width,doc.Height,size.SelectedIndex);
                 double mb=EstimatedBytes(doc,w,h,(string)quality.SelectedItem)/1e6;
-                hint.Text=$"30 fps   •   Stereo 48 kHz   •   About {mb:0.0} MB"+(format.SelectedIndex==2?"\nWebM may take longer to encode.":"");
+                string estimate=mb>=1000?$"{mb/1000:0.0} GB":$"{mb:0.0} MB";
+                hint.Text=$"{Clock(Duration)}   •   30 fps   •   Stereo 48 kHz\nEstimated size   {estimate}"+(format.SelectedIndex==2?"\nWebM may take longer to encode.":"");
             }
             Describe();
             quality.SelectionChanged+=(_,_)=>Describe();

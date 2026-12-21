@@ -120,6 +120,22 @@ public partial class Editor
         var group=selection.Select(i=>clips[i]).ToList();
         bool one=group.Count==1,edit=!group.Any(Locked);
         if(one){
+            if(c.Kind is "Text" or "Caption"){
+                Add("Edit text…","Enter",EditSelectedText,edit);
+                Add("Font and style…","",()=>ShowStyle(this,e),edit);
+                menu.Items.Add(TextOptions(c,edit));
+                Add("Copy style","Ctrl+Alt+C",CopyStyle);
+                Add("Paste style","Ctrl+Alt+V",PasteStyle,edit && copiedStyle!=null);
+                Line();
+            }
+            if(c.Kind=="Image"){
+                menu.Items.Add(ImageOptions(c,edit));
+                Add("Set as background","",SetImageBackground,edit);
+            }
+            if(c.Kind is "Image" or "Video"){
+                Add("Fit to canvas","",()=>FitMedia(false),edit);
+                Add("Fill canvas","",()=>FitMedia(true),edit);
+            }
             if(c.Slot.Length>0)Add("Replace media…","",ReplaceSlot,edit);
             if(CanAnimate(c))Add("Animate…","",()=>MotionClick(this,e),edit);
             Add("Split at playhead","S",()=>Split(this,e),edit && cursor-c.At>=1d/30-Eps && c.Until-cursor>=1d/30-Eps);
@@ -151,6 +167,12 @@ public partial class Editor
             item.Click+=(_,_)=>EditGroup(x=>x with{LabelColor=hex});
             colors.Items.Add(item);
         }
+        var custom=new MenuItem{Header="Custom color…"};
+        custom.Click+=(_,_)=>{
+            if(PickColor(c.LabelColor==""?"#64E5BA":c.LabelColor,false,out string hex))
+                EditGroup(x=>x with{LabelColor=hex});
+        };
+        colors.Items.Add(custom);
         menu.Items.Add(colors);
         Line();
         Add("Remove","Delete",()=>Remove(this,e),edit);
@@ -158,7 +180,18 @@ public partial class Editor
         return menu;
     }
     bool Shortcut(KeyEventArgs e){
-        switch((Keyboard.Modifiers,e.Key)){
+        var key=e.Key==Key.System?e.SystemKey:e.Key;
+        if(Current?.Kind is "Text" or "Caption"){
+            switch((Keyboard.Modifiers,key)){
+                case (ModifierKeys.None,Key.Enter) when Rail.IsKeyboardFocusWithin || Handles.IsKeyboardFocusWithin:EditSelectedText();return true;
+                case (ModifierKeys.Control|ModifierKeys.Alt,Key.C):CopyStyle();return true;
+                case (ModifierKeys.Control|ModifierKeys.Alt,Key.V):PasteStyle();return true;
+                case (ModifierKeys.Control,Key.B):ChangeStyle(a=>a with{Bold=!a.Bold});return true;
+                case (ModifierKeys.Control,Key.I):ChangeStyle(a=>a with{Italic=!a.Italic});return true;
+                case (ModifierKeys.Control,Key.U):ChangeStyle(a=>a with{Underline=!a.Underline});return true;
+            }
+        }
+        switch((Keyboard.Modifiers,key)){
             case (ModifierKeys.Control,Key.A):
                 Pause();selection.UnionWith(Enumerable.Range(0,clips.Count));
                 if(Current==null && clips.Count>0)Index=0;
@@ -208,6 +241,8 @@ public partial class Editor
         Row("Transition after clip","Ctrl + T");Row("Raise or lower","Ctrl + ] / [");
         Row("Zoom timeline","Ctrl + wheel");Row("Fit timeline","Shift + Z");
         Row("Nudge on canvas","Arrows or Shift + arrows");
+        Row("Edit selected text","Enter");Row("Bold, italic, underline","Ctrl + B / I / U");
+        Row("Copy or paste text style","Ctrl + Alt + C / V");
         Row("Undo or redo","Ctrl + Z / Y");Row("New, open, save","Ctrl + N / O / S");
         Row("Save as","Ctrl + Shift + S");Row("Show shortcuts","? or F1");
         AddAction(body,"Close",()=>dialog.Close()).IsCancel=true;

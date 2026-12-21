@@ -11,7 +11,48 @@ namespace Luma;
 // Run with --r2-test <fixture folder>. Uses generated media and a private test folder.
 public partial class Editor
 {
-    async Task TestR3(string folder,bool r4,bool r5)
+    async Task CheckDraggedAudio(string folder,Action<bool,string> check){
+        foreach(string file in new[]{"audio.wav","voice.mp3","voice.m4a"}){
+            ApplyProject([], [BlankScene()]);
+            int lane=NewTrack(true);
+            await LoadVideos([Path.Combine(folder,file)],lane,0,true);
+            await LoadVideos([Path.Combine(folder,"clip.mp4")],0,0,true);
+            var audio=layers[lane];
+            var video=layers[0];
+            check(clips.Count==2 && audio.Clip.Kind=="Audio" && video.Clip.Kind=="Video","separate tracks "+file);
+            PlayButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            for(int i=0;i<100 && cursor<.6;i++)await Task.Delay(50);
+            check(playing && cursor>=.6 && !video.Failed && video.Running && video.Player!.Position.TotalSeconds>.05,
+                "video advances with dropped "+file);
+            check(!audio.Failed && audio.Running && audio.AudioPlayer!.Position.TotalSeconds>.05,
+                "dropped voice track advances "+file);
+            Pause();
+            SeekProject(.1);
+            audio.Opening=true;
+            StartPlayback();
+            await Task.Delay(250);
+            check(cursor>.15 && video.Running,"video continues during delayed audio load");
+            audio.Opening=false;
+            SyncPreview(true);
+            check(audio.Running,"late audio resumes");
+            Pause();
+        }
+        ApplyProject([], [BlankScene()]);
+        await LoadVideos([Path.Combine(folder,"clip.mp4")],0,0,true);
+        string[] sounds=["audio.wav","voice.mp3","voice.m4a"];
+        await LoadVideos(sounds.Select(x=>Path.Combine(folder,x)).ToArray(),0,0,true);
+        check(clips.Count==4 && clips.Select(c=>c.Track).Distinct().Count()==4 && clips.All(c=>c.At==0),"parallel drop creates separate tracks");
+        Undo(this,new());
+        check(clips.Count==1 && tracks.Count==1,"undo all dropped tracks");
+        for(int i=0;i<3;i++)await LoadVideos([Path.Combine(folder,sounds[i])],i==0?0:-1,i*.2,true);
+        SeekProject(0);StartPlayback();
+        for(int i=0;i<100 && cursor<.8;i++)await Task.Delay(30);
+        check(cursor>=.8 && layers.Count==4 && layers.Values.All(l=>l.Running && !l.Failed && !l.Opening),
+            "staggered playback with three overlapping voice layers and video");
+        Pause();
+        await Engine.Render(clips.ToArray(),Path.Combine(folder,"overlap.mp4"),320,180);
+    }
+    async Task TestR3(string folder,bool r4,bool r5,bool r6)
     {
         string PathOf(string name)=>Path.Combine(folder,name);
         void Check(bool condition,string label){
@@ -33,6 +74,7 @@ public partial class Editor
             var e=new RoutedEventArgs();
             ApplyProject([], [BlankScene()]);
             Check(Duration==5 && Current?.Kind=="Background","starter scene");
+            if(r6){await CheckDraggedAudio(folder,Check);ApplyProject([], [BlankScene()]);}
             await LoadVideos([PathOf("clip.mp4"),PathOf("still.png"),PathOf("audio.wav"),PathOf("unknown.bad")]);
             Check(assets.Count==3 && clips.Count==3 && assets.All(a=>a.Poster!=null),"mixed batch and missing input isolation");
             Check(clips.Select(c=>c.Kind).SequenceEqual(["Video","Image","Audio"]) && clips[1].Length==5,"media kinds and still duration");
@@ -256,7 +298,7 @@ public partial class Editor
                     bool shown=false;
                     _=Dispatcher.InvokeAsync(()=>{
                         var dialog=OwnedWindows.Cast<Window>().First(w=>w.IsVisible);
-                        try{Capture(file+".png",(FrameworkElement)dialog.Content);shown=true;}
+                        try{Capture(file+".png",dialog);shown=true;}
                         finally{dialog.Close();}
                     },System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                     open(this,e);
@@ -267,6 +309,14 @@ public partial class Editor
                 Select(2,.75);
                 InspectDialog("motion",MotionClick);
                 InspectDialog("export",Export);
+                if(r6){
+                    InspectDialog("picker",BackgroundClick);
+                    InspectDialog("transitions",(_,_)=>{
+                        ApplyProject([baseVideo,picture],[baseVideo,picture with{At=2}]);
+                        EditTransition(0);
+                        ApplyProject(motionDoc.Media,motionDoc.Timeline,motionDoc.Tracks);
+                    });
+                }
                 var copy=Reframed(1080,1920);
                 Check(copy.Timeline[1].Box!.W==clips[1].Box!.W*1080/1920 && copy.Timeline[1].At==clips[1].At &&
                     copy.Width==1080 && projectWidth==1920 && clips[1]==motionDoc.Timeline[1],"resize copy and preserve original");
@@ -288,6 +338,55 @@ public partial class Editor
                 }
                 await Engine.Render(motionDoc.Timeline.ToArray(),PathOf("title.mp4"),640,360,"#101820","Medium",default,1920,1080);
                 Check(true,"animated template render");
+            }
+            if(r6){
+                ApplyProject([picture,baseVideo],[BlankScene()]);
+                Check(CheckEditing6(picture,baseVideo),"image and text commands");
+                ApplyProject([baseVideo],[baseVideo]);
+                await Run(()=>AddVoiceover(PathOf("audio.wav"),.25));
+                for(int i=0;i<60 && (layers[-1].Opening || !ready);i++)await Task.Delay(50);
+                Check(layers[-1].AudioPlayer!=null && !layers[-1].Opening && !layers[-1].Failed,"voiceover WAV opened");
+                Play(this,e);
+                await Task.Delay(500);
+                Check(cursor>.35 && layers[-1].Running && layers[0].Running,"video and saved voiceover play together");
+                for(int i=0;i<60 && playing;i++)await Task.Delay(50);
+                Check(!playing && cursor==Duration,"voiceover playback reaches end");
+                Play(this,e);
+                for(int i=0;i<60 && cursor<.4;i++)await Task.Delay(50);
+                Check(playing && cursor>=.4 && cursor<1.25 && layers[0].Running,"replay after voiceover completes");
+                Pause();
+                ApplyProject([], [BlankScene()]);
+                await LoadVideos([PathOf("photo.jpg")],0,2);
+                Check(clips.Count==1 && clips[0].Kind=="Image" && clips[0].At==2,"JPEG drop at pointer");
+                var still=clips[0] with{At=0,Duration=MaxSeconds,End=MaxSeconds};
+                Check(Replace(still),"extend JPEG to four hours");
+                Fit(this,e);
+                SeekProject(MaxSeconds-1d/30);
+                Check(Clock(MaxSeconds)=="04:00:00:00" && X(MaxSeconds)<Rail.ViewportWidth &&
+                    InspectExport(Snapshot()).error=="" && await CheckProjects(folder),"four hour timeline fit, preflight and save");
+                var extra=still with{Duration=MaxSeconds+1,End=MaxSeconds+1d/30};
+                Check(!Replace(extra) && InspectExport(Snapshot() with{Timeline=[extra]}).index==0,"reject one extra frame");
+                Capture("long-project.png");
+                var first=baseVideo with{End=1,Transition="Push",Direction="Right",TransitionEase=true,FadeColor="#AABBCC"};
+                var second=baseVideo with{At=1,Start=1};
+                ApplyProject([baseVideo],[first,second]);
+                Select(0,.3);Fit(this,e);
+                Check(await CheckProjects(folder),"transition state round trip");
+                for(int i=0;i<80 && !ready;i++)await Task.Delay(100);
+                StartPlayback();
+                for(int i=0;i<100 && cursor<1.25;i++)await Task.Delay(50);
+                Pause();
+                Check(cursor>=1.25 && layers[0].Clip==second && !layers[0].Failed,"play through video transition");
+                Capture("r6-workspace.png");
+                var leftImage=picture with{At=0,End=1,Track=0};
+                var rightImage=leftImage with{At=1};
+                foreach(var (name,a,b) in new[]{
+                    ("video-video",first,second),("image-video",leftImage with{Transition="Slide",Direction="Down"},second),
+                    ("image-image",leftImage with{Transition="Circle",Direction="In"},rightImage),
+                    ("video-image",first with{Transition="Wipe",Direction="Up"},rightImage)}){
+                    await Engine.Render([a,b],PathOf(name+".mp4"),320,180,"#000000","Low");
+                    Check(true,name+" join");
+                }
             }
             Check(await CheckRecovery(folder),"autosave, recovery and external change protection");
             Application.Current.Shutdown(0);

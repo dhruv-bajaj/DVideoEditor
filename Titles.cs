@@ -85,14 +85,7 @@ public partial class Editor
             input.MaxLength=9;
             input.TextChanged+=(_,_)=>pick.Background=Artwork.BrushFor(input.Text);
             pick.Click+=(_,_)=>{
-                var menu=new ContextMenu{PlacementTarget=pick,Placement=PlacementMode.Bottom};
-                foreach(var (title,hex) in new[]{("White","#FFFFFF"),("Black","#000000"),("Mint","#9CEFD5"),
-                    ("Coral","#FF917F"),("Gold","#FFD166"),("Blue","#5297F9"),("Dark tint","#B0000000"),("Clear","#00000000")}){
-                    var entry=new MenuItem{Header=title,Icon=new Border{Background=Artwork.BrushFor(hex),Width=15,Height=15}};
-                    entry.Click+=(_,_)=>input.Text=hex;
-                    menu.Items.Add(entry);
-                }
-                menu.IsOpen=true;
+                if(PickColor(input.Text,true,out var value))input.Text=value;
             };
             return input;
         }
@@ -103,6 +96,7 @@ public partial class Editor
         CheckBox Flag(string title,bool value)=>new(){Content=title,IsChecked=value,Foreground=Brushes.White,Margin=new Thickness(3)};
         var bold=Flag("Bold",a.Bold);
         var italic=Flag("Italic",a.Italic);
+        var underline=Flag("Underline",a.Underline);
         if(shape){
             geometry=Choice("Shape",shapeNames,a.Shape);
             Label("Stroke width (px)");
@@ -121,8 +115,8 @@ public partial class Editor
             panel.Children.Add(numbers);
             size=Field(numbers,"Font size",a.FontSize.ToString());
             spacing=Field(numbers,"Line spacing",a.LineHeight.ToString());
-            var flags=new UniformGrid{Rows=1};
-            flags.Children.Add(bold);flags.Children.Add(italic);
+            var flags=new WrapPanel();
+            flags.Children.Add(bold);flags.Children.Add(italic);flags.Children.Add(underline);
             panel.Children.Add(flags);
             align=Choice("Alignment",["Left","Center","Right"],a.Align);
         }
@@ -144,7 +138,7 @@ public partial class Editor
                     Status.Text="Use a font size of 1–1024 px and line spacing of 0.7–3.";return;
                 }
                 next=a with{Text=text!.Text,Color=fg.Text,Background=bg.Text,FontFamily=(string)font!.SelectedItem,
-                    Bold=bold.IsChecked==true,Italic=italic.IsChecked==true,FontSize=px,LineHeight=factor,Align=(string)align!.SelectedItem};
+                    Bold=bold.IsChecked==true,Italic=italic.IsChecked==true,Underline=underline.IsChecked==true,FontSize=px,LineHeight=factor,Align=(string)align!.SelectedItem};
             }
             if(c.Kind=="Caption" && !track){
                 try{next=next with{Text=CleanCaption(next.Text)};}

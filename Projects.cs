@@ -24,7 +24,7 @@ public partial class Editor
     static string RecentPath=>Path.Combine(DataDir,"recent.json");
     string recoveryPath=Path.Combine(DataDir,Guid.NewGuid()+".recovery");
     sealed record SavedProject(string Id,long Revision,string Name,string Background,int Width,int Height,
-        List<Clip> Media,List<Clip> Timeline,int SchemaVersion=5,List<TrackInfo>? Tracks=null);
+        List<Clip> Media,List<Clip> Timeline,int SchemaVersion=6,List<TrackInfo>? Tracks=null);
     SavedProject Snapshot()=>new(projectId,revision+1,projectName,background,projectWidth,projectHeight,
         assets.ToList(),clips.ToList(),Tracks:tracks.ToList());
     static void AtomicWrite<T>(string path,T data){
@@ -63,7 +63,9 @@ public partial class Editor
                 throw new InvalidDataException("Invalid label color for "+c.Name);
             if(c.Volume is <0 or >10 || c.FadeIn<0 || c.FadeOut<0)
                 throw new InvalidDataException("Invalid audio settings for "+c.Name);
-            if((c.Transition!="None" && !TransitionFx.Names.Contains(c.Transition)) || c.TransitionSeconds is <.1 or >3)
+            if(c.FadeColor==null || !System.Text.RegularExpressions.Regex.IsMatch(c.FadeColor,@"\A#[a-fA-F0-9]{6}\z") ||
+               c.Intensity is <0 or >1 || c.Direction is not ("Left" or "Right" or "Up" or "Down" or "In" or "Out" or "Horizontal" or "Vertical") ||
+               !TransitionFx.Names.Contains(c.Transition) || c.TransitionSeconds is <.1 or >3)
                 throw new InvalidDataException("Invalid transition for "+c.Name);
         }
         foreach(var lane in doc.Timeline.GroupBy(c=>c.Track)){
@@ -90,7 +92,7 @@ public partial class Editor
             return upgraded;
         }
         var doc=JsonSerializer.Deserialize<SavedProject>(text)??throw new InvalidDataException();
-        if(doc.SchemaVersion is not (1 or 2 or 3 or 4 or 5) || doc.Media==null || doc.Timeline==null || doc.Name==null ||
+        if(doc.SchemaVersion is not (1 or 2 or 3 or 4 or 5 or 6) || doc.Media==null || doc.Timeline==null || doc.Name==null ||
            (doc.Width,doc.Height) is not ((1920,1080) or (1080,1920) or (1080,1080)) ||
            doc.Background==null || !System.Text.RegularExpressions.Regex.IsMatch(doc.Background,"^#[a-fA-F0-9]{6}$"))
             throw new InvalidDataException("Unsupported or invalid Luma project.");
@@ -156,7 +158,7 @@ public partial class Editor
             }
             AtomicWrite(legacy,audioDoc);
         }
-        return read.SchemaVersion==5 && read.Name==projectName && read.Width==projectWidth && restored.media.Count==assets.Count &&
+        return read.SchemaVersion==6 && read.Name==projectName && read.Width==projectWidth && restored.media.Count==assets.Count &&
             read.Tracks!.SequenceEqual(tracks) &&
             restored.timeline.Select(EditState).SequenceEqual(clips.Select(EditState));
     }
@@ -195,7 +197,7 @@ public partial class Editor
     }
     void InitProjects(){
         initializedProjects=true;
-        ProjectName.Text=projectName; Title=projectName+" — Luma Studio R5";
+        ProjectName.Text=projectName; Title=projectName+" — Luma Studio R6";
         SaveState.Text="Not saved";
         autosave.Tick+=(_,_)=>{autosave.Stop();if(dirty)Persist(false);};
         Closing+=(_,args)=>{
@@ -223,7 +225,7 @@ public partial class Editor
         };
     }
     void ProjectChanged(){
-        ProjectName.Text=projectName; Title=projectName+" — Luma Studio R5";
+        ProjectName.Text=projectName; Title=projectName+" — Luma Studio R6";
         if(!initializedProjects)return;
         dirty=true;
         SaveState.Text="Unsaved changes";
@@ -300,7 +302,7 @@ public partial class Editor
         projectWidth=doc.Width;projectHeight=doc.Height;
         ApplyProject(media,timeline,doc.Tracks);
         UpdateStage();
-        ProjectName.Text=projectName; Title=projectName+" — Luma Studio R5";
+        ProjectName.Text=projectName; Title=projectName+" — Luma Studio R6";
         dirty=false;
         SaveState.Text=path==null?"Not saved":"Saved";
         if(path!=null && !testing)try{TrackRecent(path);}catch(Exception ex){Status.Text=ex.Message;}
@@ -355,22 +357,9 @@ public partial class Editor
         catch(Exception ex){MessageBox.Show(this,ex.Message,"Create failed");}
     }
     void BackgroundClick(object sender,RoutedEventArgs e){
-        var dialog=PanelDialog("Background color",out var body);
-        var box=new TextBox{Text=background,Padding=new Thickness(8)};
-        var swatches=new WrapPanel();
-        body.Children.Add(swatches);
-        foreach(string hex in new[]{"#101820","#000000","#FFFFFF","#285C66","#FD8D74","#99EBD0","#8756D4","#F0C35A"}){
-            var swatch=AddAction(swatches,"",()=>box.Text=hex);
-            swatch.Width=38;swatch.Height=38;swatch.Background=new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));swatch.ToolTip=hex;
-        }
-        body.Children.Add(box);
-        AddAction(body,"Apply",()=>{
-            if(System.Text.RegularExpressions.Regex.IsMatch(box.Text,"^#[a-fA-F0-9]{6}$"))dialog.DialogResult=true;
-            else MessageBox.Show(dialog,"Enter a color such as #FFFFFF.");
-        }).IsDefault=true;
-        AddAction(body,"Cancel",()=>dialog.DialogResult=false).IsCancel=true;
-        if(dialog.ShowDialog()!=true || background==box.Text)return;
-        Remember();background=box.Text;UpdateStage();ProjectChanged();
+        Pause();
+        if(!PickColor(background,false,out var color) || background==color)return;
+        Remember();background=color;UpdateStage();ProjectChanged();
     }
     async void Recent(object sender,RoutedEventArgs e){
         var dialog=PanelDialog("Recent projects",out var body,650);
