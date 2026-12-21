@@ -161,7 +161,7 @@ public partial class Editor
         try{
             if(File.Exists(saved.FilePath)){
                 var actual=await Engine.Probe(saved.FilePath);
-                if(actual.Kind==saved.Kind && actual.Duration+.001>=saved.Duration)
+                if(actual.Kind==saved.Kind && (!saved.Audio || actual.Audio) && actual.Duration+.001>=saved.Duration)
                     return actual with {Id=saved.Id,DisplayName=saved.DisplayName};
             }
         }catch(Exception ex){System.Diagnostics.Debug.WriteLine(ex.GetType().Name);}
@@ -178,19 +178,28 @@ public partial class Editor
         });
     }
     void RelinkAsset(Clip old,Clip found){
-        if(found.Kind!=old.Kind || clips.Any(c=>c.Id==old.Id && c.End>found.Duration+.001))
+        if(!found.Audio && clips.Any(c=>c.Id==old.Id && c.Audio))
+            throw new IOException("Choose media with audio to preserve the audio edits.");
+        if(found.Kind!=old.Kind || (old.Audio && !found.Audio) ||
+           clips.Any(c=>c.Id==old.Id && c.Kind!="Image" && c.End>found.Duration+.001))
             throw new IOException("Choose the same type of media, long enough for every edit.");
         if(assets.Any(c=>c.Id!=old.Id && c.FilePath.Equals(found.FilePath,StringComparison.OrdinalIgnoreCase)))
             throw new IOException("This file is already linked to another library item.");
         ChangeAsset(old,found with {Id=old.Id,DisplayName=old.DisplayName});
         Status.Text="Relinked "+found.Name;
     }
+    // Detached audio and the original video share a library ID, but have distinct timeline roles.
+    static Clip WithSource(Clip edit,Clip source)=>edit with{
+        Audio=source.Audio,
+        Id=source.Id,FilePath=source.FilePath,Missing=source.Missing,DisplayName=source.DisplayName,
+        Poster=edit.Kind=="Audio"?null:source.Poster,Duration=edit.Kind=="Image"?edit.Duration:source.Duration
+    };
     void ChangeAsset(Clip old,Clip updated){
         Remember();
         assets[assets.IndexOf(old)]=updated;
         for(int i=0;i<clips.Count;i++){
             var c=clips[i];
-            if(c.Id==old.Id)clips[i]=updated with {Start=c.Start,End=c.End,At=c.At,Track=c.Track,Speed=c.Speed,Muted=c.Muted,Box=c.Box,Duration=c.Kind=="Image"?c.Duration:updated.Duration};
+            if(c.Id==old.Id)clips[i]=WithSource(c,updated);
         }
         RefreshMedia();
         DrawLane();UpdateInspector();RefreshPreview(true);

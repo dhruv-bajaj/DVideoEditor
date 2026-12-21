@@ -36,6 +36,7 @@ public partial class Editor
         Status.Text=status;
     }
     void ApplyProject(List<Clip> media,List<Clip> timeline,List<TrackInfo>? savedTracks=null){
+        copied=[];
         undoHistory.Clear();
         redoHistory.Clear();
         SearchBox.Clear();
@@ -74,7 +75,7 @@ public partial class Editor
         Stage.Height=projectHeight;
         Stage.Background=ColorOf(background);
         ProjectName.Text=projectName;
-        Title=$"{projectName} — Luma Studio R3";
+        Title=$"{projectName} — Luma Studio R4";
         SizeStage();
         DrawLane();
     }

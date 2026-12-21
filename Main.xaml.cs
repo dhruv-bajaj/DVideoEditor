@@ -17,13 +17,21 @@ using Microsoft.Win32;
 
 namespace Luma;
 
-public record TrackInfo(int Id,string Name,bool Locked=false,bool Hidden=false,bool Muted=false);
+public record TrackInfo(int Id,string Name,bool Locked=false,bool Hidden=false,bool Muted=false,bool Solo=false);
 
 public record Clip(string FilePath, double Duration, bool Audio, double Start, double End)
 {
     public TransformSpec? Box {get;init;}
     public ArtSpec? Art {get;init;}
     public bool StyleOverride {get;init;}
+    public string LabelColor {get;init;}="";
+    public bool IsLocked {get;init;}
+    public double Volume {get;init;}=1;
+    public double FadeIn {get;init;}
+    public double FadeOut {get;init;}
+    public bool Duck {get;init;}
+    public string Transition {get;init;}="None";
+    public double TransitionSeconds {get;init;}=.5;
     [JsonIgnore] public bool Graphic=>Kind is "Text" or "Shape" or "Caption";
     [JsonIgnore] public bool SourceFile=>Kind is "Video" or "Audio" or "Image";
     public TransformSpec Bounds(int width,int height)=>Box??new(0,0,width,height);
@@ -65,8 +73,8 @@ public partial class Editor : Window
             return;
         }
         var app=new Application();
-        var window=new Editor(args.Length>0 && args[0] is "--preview-test" or "--r2-test" or "--r3-test");
-        if(args.Length==2 && args[0] is "--r2-test" or "--r3-test")window.Loaded+=async (_,_)=>await window.TestR3(args[1]);
+        var window=new Editor(args.Length>0 && args[0] is "--preview-test" or "--r2-test" or "--r3-test" or "--r4-test");
+        if(args.Length==2 && args[0] is "--r2-test" or "--r3-test" or "--r4-test")window.Loaded+=async (_,_)=>await window.TestR3(args[1],args[0]=="--r4-test");
         if(args.Length==2 && args[0]=="--preview-test"){
             window.Loaded+=async (_,_)=>{
                 await window.LoadVideos([args[1]]);
@@ -141,7 +149,9 @@ public partial class Editor : Window
         if(e.Key==Key.Escape && exporting!=null){exporting.Cancel();return;}
         if(e.Key==Key.Escape && importing!=null){importing.Cancel();return;}
         if(!Workspace.IsEnabled || Lane.IsMouseCaptured || Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase)return;
+        if(Keyboard.FocusedElement is ComboBox {IsDropDownOpen:true})return;
         if(CanvasKey(e)){e.Handled=true;return;}
+        if(Shortcut(e)){e.Handled=true;return;}
         if(Keyboard.Modifiers.HasFlag(ModifierKeys.Control)){
             switch(e.Key){
                 case Key.Z when Keyboard.Modifiers.HasFlag(ModifierKeys.Shift):case Key.Y: Redo(this,e);break;

@@ -13,7 +13,7 @@ namespace Luma;
 
 static class Engine
 {
-    static string Resolve(string tool)
+    internal static string Resolve(string tool)
     {
         string executable=tool+".exe";
         var bundled=Path.Combine(AppContext.BaseDirectory,executable);
@@ -25,7 +25,7 @@ static class Engine
         return (Directory.Exists(folder)?Directory.EnumerateFiles(folder,executable,SearchOption.AllDirectories).FirstOrDefault():null)??tool;
     }
 
-    static async Task<string> Execute(string tool,CancellationToken token,params string[] args)
+    internal static async Task<string> Execute(string tool,CancellationToken token,params string[] args)
     {
         token.ThrowIfCancellationRequested();
         var info=new ProcessStartInfo(Resolve(tool)){
@@ -156,14 +156,14 @@ static class Engine
                     if(span.start>frame || span.stop<=frame)continue;
                     var c=span.clip;
                     bool draw=!c.Hidden && (c.Graphic || c.Kind is "Image" or "Video");
-                    bool sound=!c.Muted && !c.TrackMuted && (c.Kind=="Audio" || (c.Kind=="Video" && c.Audio));
+                    bool sound=AudioMix.Audible(c);
                     if(!draw && !sound)continue;
                     if(!c.Graphic && c.Kind!="Image"){
                         double offset=c.Start+(frame-span.start)/30d*c.Speed;
                         args.AddRange(["-ss",Seconds(offset),"-t",Seconds(Math.Max(0.000001,c.End-offset))]);
                     }
                     args.AddRange(["-threads","2","-i",c.Graphic?images[c]:Path.GetFullPath(c.FilePath)]);
-                    if(draw){
+                    string Overlay(Clip c,int index,string source,bool freeze){
                         var b=c.Graphic?new TransformSpec(0,0,projectWidth,projectHeight):c.Bounds(projectWidth,projectHeight);
                         double sx=(double)width/projectWidth,sy=(double)height/projectHeight;
                         int w=Math.Max(2,(int)Math.Round(b.W*sx)),h=Math.Max(2,(int)Math.Round(b.H*sy));
@@ -172,18 +172,38 @@ static class Engine
                         string angle=Seconds(b.Rotation*Math.PI/180);
                         string rotation=Math.Abs(b.Rotation)<.0001?"":$",rotate={angle}:ow=rotw({angle}):oh=roth({angle}):c=none";
                         string crop=b.CropW==1 && b.CropH==1?"":$"crop=iw*{Seconds(b.CropW)}:ih*{Seconds(b.CropH)}:iw*{Seconds(b.CropX)}:ih*{Seconds(b.CropY)},";
-                        filters.Add($"[{index}:V:0]settb=AVTB,setpts=(PTS-STARTPTS)/{Seconds(c.Speed)},format=rgba,{crop}"+
+                        var first=freeze?"trim=end_frame=1,":"";
+                        filters.Add($"[{index}:V:0]{first}settb=AVTB,setpts=(PTS-STARTPTS)/{Seconds(c.Speed)},format=rgba,{crop}"+
                             $"scale={w}:{h}:force_original_aspect_ratio={fit}:reset_sar=1,format=rgba,{bound},colorchannelmixer=aa={Seconds(b.Opacity)}{rotation}[fg{index}]");
-                        filters.Add($"{visual}[fg{index}]overlay={Seconds((b.X+b.W/2)*sx)}-w/2:{Seconds((b.Y+b.H/2)*sy)}-h/2:eof_action=repeat[v{index}]");
-                        visual=$"[v{index}]";
+                        filters.Add($"{source}[fg{index}]overlay={Seconds((b.X+b.W/2)*sx)}-w/2:{Seconds((b.Y+b.H/2)*sy)}-h/2:eof_action=repeat[v{index}]");
+                        return $"[v{index}]";
                     }
                     if(sound){
                         // Playback rate changes pitch as it does in a rate-adjusted source.
                         int rate=(int)Math.Round(48000*c.Speed);
                         filters.Add($"[{index}:a:0]asetpts=PTS-STARTPTS,aresample=48000,asetrate={rate},"+
-                            $"aresample=48000,aformat=channel_layouts=stereo[a{index}]");
+                            $"aresample=48000,aformat=channel_layouts=stereo{AudioMix.Filter(c,clips,(frame-span.start)/30d)}[a{index}]");
                         mix+=$"[a{index}]";
                         voices++;
+                    }
+                    if(draw){
+                        var effect=TransitionFx.Filter(c.Transition);
+                        var next=effect==null?null:clips.FirstOrDefault(n=>!n.Hidden && TransitionFx.Adjacent(c,n));
+                        long duration=Math.Max(1,Frame(TransitionFx.Length(c)));
+                        long start=span.stop-duration;
+                        if(next==null || cuts[part+1]<=start)visual=Overlay(c,index,visual,false);
+                        else{
+                            // Composite each side over the same lower tracks. Hold the incoming
+                            // first frame to preserve the cut without shortening the audio.
+                            filters.Add($"{visual}split=2[left{index}][right{index}]");
+                            if(next.Kind=="Video")args.AddRange(["-ss",Seconds(next.Start),"-t","1"]);
+                            args.AddRange(["-threads","2","-i",Path.GetFullPath(next.FilePath)]);
+                            string left=Overlay(c,index,$"[left{index}]",false);
+                            string right=Overlay(next,index+1,$"[right{index}]",true);
+                            filters.Add($"{left}{right}xfade=transition={effect}:duration={Seconds(duration/30d)}:offset={Seconds((start-frame)/30d)},format=yuv420p[fx{index}]");
+                            visual=$"[fx{index}]";
+                            index++;
+                        }
                     }
                     index++;
                 }

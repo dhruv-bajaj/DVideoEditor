@@ -11,7 +11,7 @@ namespace Luma;
 // Run with --r2-test <fixture folder>. Uses generated media and a private test folder.
 public partial class Editor
 {
-    async Task TestR3(string folder)
+    async Task TestR3(string folder,bool r4)
     {
         string PathOf(string name)=>Path.Combine(folder,name);
         void Check(bool condition,string label){
@@ -197,6 +197,51 @@ public partial class Editor
             ToggleMediaPane(this,e);
             ToggleInspectorPane(this,e);
             Check(MediaPanel.Visibility==Visibility.Visible && InspectorPanel.Visibility==Visibility.Visible,"restore panels");
+            if(r4){
+                var a=baseVideo with{End=1,Transition="Dissolve",TransitionSeconds=.5};
+                var b=picture with{At=1,End=1,Track=0};
+                ApplyProject([baseVideo,picture],[a,b]);
+                Select(0,.5);
+                Check(CanTransition(0) && !CanTransition(1),"adjacent transition");
+                bool Offers(string label)=>BuildMenu(Index,cursor,0).Items.OfType<System.Windows.Controls.MenuItem>().Any(m=>Equals(m.Header,label));
+                Check(Offers("Detach audio") && Offers("Split at playhead"),"video menu");
+                Select(1);
+                Check(!Offers("Mute") && !Offers("Detach audio"),"image menu");
+                Select(0,.5);
+                Check(Magnet(1.01)==1 && snappedTime==1,"snap guide");
+                SelectInBox(new Rect(X(.2),Ruler+5,X(1.5)-X(.2),Row-10),false);
+                Check(selection.Count==2,"marquee");
+                ToggleLock();DeleteSelection(false);
+                Check(clips.Count==2 && clips.All(x=>x.IsLocked),"locked selection");
+                ToggleLock();CopySelection(true);
+                Check(clips.Count==0,"cut selection");
+                Paste(0);
+                Check(selection.Count==2 && Duration==2,"paste group");
+                Paste(0);Check(clips.Count==2,"reject overlap");
+                Select(0);
+                DeleteSelection(true,true);
+                Check(clips.Count==1 && clips[0].At==0,"ripple delete");
+                Undo(this,e);Select(0);DeleteSelection(false);CloseGap(0,.5);
+                Check(clips[0].At==0,"close gap");
+                Undo(this,e);Undo(this,e);Select(0);
+                ToggleMute();Check(clips[0].Muted,"mute");ToggleMute();
+                DetachAudio();
+                Check(clips.Count==3 && clips[0].Muted && clips[2].Kind=="Audio" && !clips[2].Muted,"detach audio");
+                tracks[1]=tracks[1] with{Solo=true};
+                Check(TrackSilent(0) && !TrackSilent(-1),"solo");
+                tracks[1]=tracks[1] with{Solo=false};
+                var music=clips[2] with{Volume=.8,Duck=true,FadeIn=.5,FadeOut=.25};
+                Check(Math.Abs(AudioMix.Level(music,.25,[music,a],TrackSilent)-.1)<Eps,"fade and duck gain");
+                clips[2]=music with{LabelColor="#76BBFF"};
+                Check(await CheckProjects(folder),"R4 project round trip");
+                Select(0,.75);Fit(this,e);await Task.Delay(750);
+                Capture("r4-workspace.png");
+                await Engine.Render(clips.ToArray(),PathOf("mix.mp4"),640,360,"#101820","Medium");
+                foreach(var fx in TransitionFx.Names.Skip(1)){
+                    await Engine.Render([a with{Transition=fx},b],PathOf(fx+".mp4"),320,180,"#101820","Low");
+                    Check(File.Exists(PathOf(fx+".mp4")),fx+" export");
+                }
+            }
             Check(await CheckRecovery(folder),"autosave, recovery and external change protection");
             Application.Current.Shutdown(0);
         }catch(Exception ex){

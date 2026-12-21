@@ -76,7 +76,7 @@ public partial class Editor
     }
     void StyleCaptions(ArtSpec style){
         if(Current is not Clip {Kind:"Caption"} active || Locked(active))return;
-        var edits=clips.Select(c=>c.Kind=="Caption" && c.Track==active.Track && !c.StyleOverride
+        var edits=clips.Select(c=>c.Kind=="Caption" && c.Track==active.Track && !c.StyleOverride && !Locked(c)
             ? c with{Art=style with{Text=c.Art!.Text}}:c).ToList();
         if(!edits.SequenceEqual(clips))Commit(edits,Index);
     }
@@ -214,7 +214,8 @@ public partial class Editor
             if(index>=0){
                 var old=clips[index];
                 var art=next.StyleOverride || !old.StyleOverride ?old.Art!:StyleFor(lane);
-                edits[index]=next with{Id=old.Id,Box=old.Box,Art=art with{Text=cue.Text}};
+                if(Locked(old))throw new InvalidOperationException("Unlock this cue first.");
+                edits[index]=next with{Id=old.Id,Box=old.Box,LabelColor=old.LabelColor,Art=art with{Text=cue.Text}};
             }else{index=edits.Count;edits.Add(next);}
             if(!Commit(edits,index))throw new InvalidOperationException("Check for overlapping times on this track.");
             FillList(index);note.Text="Cue saved.";

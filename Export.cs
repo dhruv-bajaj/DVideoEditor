@@ -76,7 +76,7 @@ public partial class Editor
         await Run(async ()=>{
             var snapshot=clips.Select(c=>{
                 var track=tracks.First(t=>t.Id==c.Track);
-                return c with {Hidden=track.Hidden,TrackMuted=track.Muted};
+                return c with {Hidden=track.Hidden,TrackMuted=TrackSilent(c.Track)};
             }).ToArray();
             using var cancel=new CancellationTokenSource();
             var progress=PanelDialog("Exporting video",out var panel);

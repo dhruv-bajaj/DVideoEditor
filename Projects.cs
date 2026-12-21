@@ -24,7 +24,7 @@ public partial class Editor
     static string RecentPath=>Path.Combine(DataDir,"recent.json");
     string recoveryPath=Path.Combine(DataDir,Guid.NewGuid()+".recovery");
     sealed record SavedProject(string Id,long Revision,string Name,string Background,int Width,int Height,
-        List<Clip> Media,List<Clip> Timeline,int SchemaVersion=3,List<TrackInfo>? Tracks=null);
+        List<Clip> Media,List<Clip> Timeline,int SchemaVersion=4,List<TrackInfo>? Tracks=null);
     SavedProject Snapshot()=>new(projectId,revision+1,projectName,background,projectWidth,projectHeight,
         assets.ToList(),clips.ToList(),Tracks:tracks.ToList());
     static void AtomicWrite<T>(string path,T data){
@@ -54,6 +54,15 @@ public partial class Editor
            doc.Tracks.Any(t=>string.IsNullOrWhiteSpace(t.Name)) ||
            doc.Tracks.Select(t=>t.Id).Distinct().Count()!=doc.Tracks.Count)
             throw new InvalidDataException("Invalid project tracks.");
+        foreach(var c in doc.Timeline.Concat(doc.Media)){
+            if(c.LabelColor!="" && (c.LabelColor is not {Length:7} || c.LabelColor[0]!='#' ||
+                !c.LabelColor.Skip(1).All(Uri.IsHexDigit)))
+                throw new InvalidDataException("Invalid label color for "+c.Name);
+            if(c.Volume is <0 or >10 || c.FadeIn<0 || c.FadeOut<0)
+                throw new InvalidDataException("Invalid audio settings for "+c.Name);
+            if((c.Transition!="None" && !TransitionFx.Names.Contains(c.Transition)) || c.TransitionSeconds is <.1 or >3)
+                throw new InvalidDataException("Invalid transition for "+c.Name);
+        }
         foreach(var lane in doc.Timeline.GroupBy(c=>c.Track)){
             if(!doc.Tracks.Any(t=>t.Id==lane.Key))
                 throw new InvalidDataException("A clip references a missing track.");
@@ -78,7 +87,7 @@ public partial class Editor
             return upgraded;
         }
         var doc=JsonSerializer.Deserialize<SavedProject>(text)??throw new InvalidDataException();
-        if(doc.SchemaVersion is not (1 or 2 or 3) || doc.Media==null || doc.Timeline==null || doc.Name==null ||
+        if(doc.SchemaVersion is not (1 or 2 or 3 or 4) || doc.Media==null || doc.Timeline==null || doc.Name==null ||
            (doc.Width,doc.Height) is not ((1920,1080) or (1080,1920) or (1080,1080)) ||
            doc.Background==null || !System.Text.RegularExpressions.Regex.IsMatch(doc.Background,"^#[a-fA-F0-9]{6}$"))
             throw new InvalidDataException("Unsupported or invalid Luma project.");
@@ -101,8 +110,11 @@ public partial class Editor
             if(c.Box?.IsValid()==false || (c.Graphic && c.Art==null))throw new InvalidDataException("Invalid layer.");
             if(c.Kind=="Background" || c.Graphic){timeline.Add(c);continue;}
             if(!byPath.TryGetValue(c.FilePath,out var item))throw new InvalidDataException("Missing media reference.");
-            timeline.Add(item with {Start=c.Start,End=c.End,At=c.At,Track=c.Track,Speed=c.Speed,Muted=c.Muted,
-                Box=c.Box,Duration=c.Kind=="Image"?c.Duration:item.Duration});
+            if(c.Kind!=item.Kind && !(c.Kind=="Audio" && item.Kind=="Video" && item.Audio))
+                throw new InvalidDataException("Incompatible media for "+c.Name);
+            var resolved=WithSource(c,item);
+            if(resolved.End>resolved.Duration+.01)throw new InvalidDataException("Media too short for "+c.Name);
+            timeline.Add(resolved);
         }
         return (media,timeline);
     }
@@ -113,7 +125,7 @@ public partial class Editor
         var read=ReadProject(file);
         var restored=await ResolveProject(read);
         var legacy=Path.Combine(folder,"legacy.luma");
-        var sample=clips.First(c=>c.Kind!="Background");
+        var sample=clips.First(c=>c.SourceFile);
         AtomicWrite(legacy,new[]{sample,sample with {Id=Guid.NewGuid().ToString("N")}});
         var old=await ResolveProject(ReadProject(legacy));
         if(old.media.Count!=1 || old.timeline.Any(c=>c.Id!=old.media[0].Id))return false;
@@ -124,10 +136,26 @@ public partial class Editor
         var duplicate=migrated.Timeline[0];
         AtomicWrite(legacy,migrated with{Timeline=[duplicate,duplicate]});
         try{ReadProject(legacy);return false;}catch(InvalidDataException){}
-        return read.Name==projectName && read.Width==projectWidth && restored.media.Count==assets.Count &&
+        static Clip EditState(Clip c)=>c with{Poster=null,DisplayName=null,Hidden=false,TrackMuted=false};
+        if(doc.Media.FirstOrDefault(c=>c.Kind=="Video" && c.Audio) is Clip video){
+            var detached=video with{Kind="Audio",Track=-1,Poster=null,Volume=.7,FadeIn=.1,FadeOut=.2,
+                IsLocked=true,LabelColor="#3060BE",Duck=true};
+            var audioDoc=doc with{Timeline=[video with{Muted=true},detached],
+                Tracks=[new(0,"Main video"),new(-1,"Sound",Solo:true)]};
+            AtomicWrite(legacy,audioDoc);
+            var audioRead=ReadProject(legacy);
+            var resolved=await ResolveProject(audioRead);
+            if(!audioRead.Tracks!.Last().Solo || resolved.timeline[1]!=detached)return false;
+            foreach(var invalid in new[]{detached with{LabelColor="#xyz123"},detached with{Volume=-1},
+                detached with{Transition="Unknown"}}){
+                AtomicWrite(legacy,audioDoc with{Timeline=[invalid]});
+                try{ReadProject(legacy);return false;}catch(InvalidDataException){}
+            }
+            AtomicWrite(legacy,audioDoc);
+        }
+        return read.SchemaVersion==4 && read.Name==projectName && read.Width==projectWidth && restored.media.Count==assets.Count &&
             read.Tracks!.SequenceEqual(tracks) &&
-            restored.timeline.Select(c=>(c.FilePath,c.Start,c.End,c.At,c.Track,c.Speed,c.Muted,c.Art,c.Box,c.StyleOverride))
-                .SequenceEqual(clips.Select(c=>(c.FilePath,c.Start,c.End,c.At,c.Track,c.Speed,c.Muted,c.Art,c.Box,c.StyleOverride)));
+            restored.timeline.Select(EditState).SequenceEqual(clips.Select(EditState));
     }
     async Task<bool> CheckRecovery(string folder){
         if(!testing)throw new InvalidOperationException();
@@ -164,7 +192,7 @@ public partial class Editor
     }
     void InitProjects(){
         initializedProjects=true;
-        ProjectName.Text=projectName; Title=projectName+" — Luma Studio R3";
+        ProjectName.Text=projectName; Title=projectName+" — Luma Studio R4";
         SaveState.Text="Not saved";
         autosave.Tick+=(_,_)=>{autosave.Stop();if(dirty)Persist(false);};
         Closing+=(_,args)=>{
@@ -191,7 +219,7 @@ public partial class Editor
         };
     }
     void ProjectChanged(){
-        ProjectName.Text=projectName; Title=projectName+" — Luma Studio R3";
+        ProjectName.Text=projectName; Title=projectName+" — Luma Studio R4";
         if(!initializedProjects)return;
         dirty=true;
         SaveState.Text="Unsaved changes";
@@ -268,7 +296,7 @@ public partial class Editor
         projectWidth=doc.Width;projectHeight=doc.Height;
         ApplyProject(media,timeline,doc.Tracks);
         UpdateStage();
-        ProjectName.Text=projectName; Title=projectName+" — Luma Studio R3";
+        ProjectName.Text=projectName; Title=projectName+" — Luma Studio R4";
         dirty=false;
         SaveState.Text=path==null?"Not saved":"Saved";
         if(path!=null && !testing)try{TrackRecent(path);}catch(Exception ex){Status.Text=ex.Message;}

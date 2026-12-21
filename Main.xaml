@@ -29,7 +29,8 @@
     <Button Content="New" Click="NewProject"/><Button Content="Open" Click="Open"/><Button Content="Recent" Click="Recent"/>
     <Button Content="Save" Click="SaveNow"/><Button Content="Save as…" Click="Save"/>
     <Button DockPanel.Dock="Right" Content="Export  ↗" Style="{StaticResource Primary}" Click="Export" Padding="16,7" Margin="12,3,3,3"/>
-    <Button DockPanel.Dock="Right" Content="Redo" Click="Redo"/><Button DockPanel.Dock="Right" Content="Undo" Click="Undo"/>
+    <Button DockPanel.Dock="Right" Content="Redo" Click="Redo" ToolTip="Ctrl+Y"/><Button DockPanel.Dock="Right" Content="Undo" Click="Undo" ToolTip="Ctrl+Z"/>
+    <Button DockPanel.Dock="Right" Content="?" ToolTip="Keyboard shortcuts (F1)" Click="ShortcutHelp"/>
     <Grid Margin="12,0">
      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
      <StackPanel VerticalAlignment="Center"><TextBlock x:Name="ProjectName" FontWeight="SemiBold" Text="Untitled video" TextTrimming="CharacterEllipsis"/><TextBlock x:Name="SaveState" Foreground="{StaticResource Muted}" FontSize="11" TextTrimming="CharacterEllipsis"/></StackPanel>
@@ -94,6 +95,7 @@
       <Button Content="Text" Click="TextClick" ToolTip="Add a title or body text"/>
       <Button Content="Shape" Click="ShapeClick"/>
       <Button Content="Captions" Click="CaptionsClick"/>
+      <Button Content="Voiceover" Click="Voiceover" ToolTip="Record microphone audio"/>
       <ComboBox x:Name="CanvasScale" HorizontalAlignment="Right" VerticalContentAlignment="Center" Width="74" Margin="3" ToolTip="Canvas zoom"/>
      </DockPanel>
      <Grid x:Name="Viewport" ClipToBounds="True">
@@ -136,7 +138,8 @@
        <UniformGrid Rows="1"><TextBox x:Name="InBox" Margin="3" Padding="4"/><TextBox x:Name="OutBox" Margin="3" Padding="4"/></UniformGrid>
        <TextBlock Text="Playback speed" Style="{StaticResource Note}"/>
        <UniformGrid Rows="1"><ComboBox x:Name="Rate" Margin="3" VerticalContentAlignment="Center" ToolTip="Changing speed can change audio pitch"/><Button Content="Apply" Click="ApplyTiming"/></UniformGrid>
-       <Button x:Name="ClipSound" Click="MuteClip" Content="Mute clip"/>
+       <Button x:Name="ClipSound" Click="MuteClip" ToolTip="Mute or unmute (M)" Content="Mute clip"/>
+       <Button x:Name="MixButton" Click="MixClick" Content="Volume and fades…"/>
        <UniformGrid Rows="1"><Button Content="Set start" Padding="3,7" Click="TrimStart"/><Button Content="Set end" Padding="3,7" Click="TrimEnd"/></UniformGrid>
        <Button Content="Reset trim" Click="Reset"/>
        <TextBlock Style="{StaticResource Note}" Text="Move the playhead to set a boundary, or drag either edge of the selected clip."/>
@@ -155,16 +158,16 @@
       <Button Content="＋ Track" Click="AddTrack" Style="{StaticResource Primary}"/><Button Content="Scenes" Click="Scenes"/>
       <CheckBox x:Name="Snap" Content="Snap" IsChecked="True" Foreground="White" Margin="8" VerticalAlignment="Center"/>
       <CheckBox x:Name="Ripple" Content="Ripple" Foreground="White" Margin="8" VerticalAlignment="Center" ToolTip="Shift later main clips after trims, speed changes, insertions and deletions"/>
-      <Button Content="＋ Media" Click="Import"/><Button Content="Split" Click="Split" ToolTip="S"/><Button Content="Duplicate" Click="Duplicate"/><Button Content="Remove" Click="Remove" Foreground="#FFB49F" ToolTip="Delete"/>
+      <Button Content="＋ Media" Click="Import"/><Button Content="Split" Click="Split" ToolTip="S"/><Button Content="Duplicate" Click="Duplicate" ToolTip="Duplicate (Ctrl+D)"/><Button Content="Remove" Click="Remove" Foreground="#FFB49F" ToolTip="Delete"/>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-       <Button Content="−" Click="Less"/><Slider x:Name="Zoom" Width="120" Minimum="-6" Maximum="4" Value="0" VerticalAlignment="Center" AutomationProperties.Name="Timeline zoom"/><Button Content="＋" Click="More"/><Button Content="Fit" Click="Fit"/>
+       <Button Content="−" Click="Less"/><Slider x:Name="Zoom" Width="120" Minimum="-6" Maximum="4" Value="0" VerticalAlignment="Center" AutomationProperties.Name="Timeline zoom"/><Button Content="＋" Click="More"/><Button Content="Fit" Click="Fit" ToolTip="Fit timeline (Shift+Z)"/>
       </StackPanel>
      </DockPanel>
      <Grid Margin="3,4" Background="#10212B">
       <Grid.ColumnDefinitions><ColumnDefinition Width="151"/><ColumnDefinition/></Grid.ColumnDefinitions>
       <Grid ClipToBounds="True"><Canvas x:Name="Labels" Background="#182F3C"/></Grid>
       <ScrollViewer Grid.Column="1" x:Name="Rail" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-       <Canvas x:Name="Lane" Background="Transparent" VerticalAlignment="Top"/>
+       <Canvas x:Name="Lane" MouseRightButtonUp="TimelineMenu" Background="Transparent" VerticalAlignment="Top"/>
       </ScrollViewer>
      </Grid>
     </DockPanel>

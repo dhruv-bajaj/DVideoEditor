@@ -18,7 +18,7 @@ public partial class Editor
         if(c.Kind=="Caption")return id>0 && !clips.Any(x=>x.Track==id && x.Kind!="Caption");
         return !clips.Any(x=>x.Track==id && x.Kind=="Caption");
     }
-    bool Locked(Clip c)=>TrackBy(c.Track).Locked;
+    bool Locked(Clip c)=>c.IsLocked || TrackBy(c.Track).Locked;
     static bool Valid(IEnumerable<Clip> sequence){
         foreach(var group in sequence.GroupBy(c=>c.Track)){
             double end=0;
@@ -31,6 +31,7 @@ public partial class Editor
         return true;
     }
     bool Commit(List<Clip> edits,int active,bool multi=false){
+        if(clips.Any(c=>Locked(c) && !edits.Contains(c))){Status.Text="Unlock the affected clip or track first";return false;}
         if(!Valid(edits)){Status.Text="Check source bounds and same-track overlaps.";return false;}
         Remember();
         Pause();
@@ -45,7 +46,7 @@ public partial class Editor
     }
     bool CanEdit(bool single=true){
         if(Current==null || selection.Count==0){Status.Text="Select a clip first";return false;}
-        if(selection.Any(i=>Locked(clips[i]))){Status.Text="Unlock the track before editing";return false;}
+        if(selection.Any(i=>Locked(clips[i]))){Status.Text="Unlock the clip or track before editing";return false;}
         if(single && selection.Count>1){Status.Text="Select just one clip";return false;}
         return true;
     }
@@ -62,14 +63,15 @@ public partial class Editor
         edits[Index]=next;
         return Commit(edits,Index);
     }
-    void Remove(object sender,RoutedEventArgs e){
+    void Remove(object sender,RoutedEventArgs e)=>DeleteSelection(Ripple.IsChecked==true);
+    void DeleteSelection(bool ripple,bool allTracks=false){
         if(!CanEdit(false))return;
         var edits=new List<Clip>();
         for(int i=0;i<clips.Count;i++){
             if(selection.Contains(i))continue;
             var c=clips[i];
-            double shift=Ripple.IsChecked==true && c.Track==0?
-                selection.Select(k=>clips[k]).Where(x=>x.Track==0 && x.Until<=c.At+Eps).Sum(x=>x.Length):0;
+            double shift=ripple && (allTracks || c.Track==0)?
+                selection.Select(k=>clips[k]).Where(x=>x.Track==c.Track && x.Until<=c.At+Eps).Sum(x=>x.Length):0;
             edits.Add(c with{At=Math.Max(0,c.At-shift)});
         }
         Commit(edits,-1);
@@ -89,8 +91,8 @@ public partial class Editor
         if(at-c.At<1d/30-Eps || c.Until-at<1d/30-Eps){Status.Text="Place the playhead inside the selected clip";return;}
         double t=c.Start+(at-c.At)*c.Speed;
         var edits=clips.ToList();
-        edits[Index]=c with{End=t};
-        edits.Insert(Index+1,c with{Start=t,At=at});
+        edits[Index]=c with{End=t,Transition="None",FadeOut=0};
+        edits.Insert(Index+1,c with{Start=t,At=at,FadeIn=0});
         Commit(edits,Index+1);
     }
     void TrimStart(object sender,RoutedEventArgs e){
@@ -103,7 +105,7 @@ public partial class Editor
         if(Current is Clip c)Replace(c with{At=Math.Max(0,c.At-c.Start/c.Speed),Start=0,End=c.Duration});
     }
     void MuteClip(object sender,RoutedEventArgs e){
-        if(Current is Clip c)Replace(c with{Muted=!c.Muted});
+        ToggleMute();
     }
     static string Sec(double s)=>s.ToString("0.######",CultureInfo.InvariantCulture);
     void UpdateInspector(){
@@ -116,7 +118,7 @@ public partial class Editor
         OutBox.Text=c==null?"":Sec(c.End);
         Rate.SelectedIndex=c?.Speed switch{.5=>0,1.5=>2,2=>3,_=>1};
         Rate.IsEnabled=InBox.IsEnabled=OutBox.IsEnabled=c?.Kind is "Video" or "Audio";
-        ClipSound.IsEnabled=c?.Audio==true;
+        MixButton.IsEnabled=ClipSound.IsEnabled=c!=null && HasSound(c) && !Locked(c);
         ClipSound.Content=c?.Muted==true?"Unmute clip":"Mute clip";
     }
     void ApplyTiming(object sender,RoutedEventArgs e){

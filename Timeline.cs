@@ -24,18 +24,30 @@ public partial class Editor
     readonly Polygon cap=new(){Fill=ColorOf("#9CEFD5"),Points=new PointCollection{new(0,0),new(14,0),new(7,10)},IsHitTestVisible=false};
     readonly Border ghost=new(){Height=Row-4,Background=ColorOf("#688BFAD9"),BorderBrush=Brushes.White,
         BorderThickness=new(2),CornerRadius=new(6),Visibility=Visibility.Hidden,IsHitTestVisible=false};
+    readonly Border marquee=new(){Background=ColorOf("#339CEFD5"),BorderBrush=ColorOf("#9CEFD5"),
+        BorderThickness=new(1),Visibility=Visibility.Hidden,IsHitTestVisible=false};
+    readonly Border snapLine=new(){Width=2,Background=ColorOf("#FFCE79"),Visibility=Visibility.Hidden,IsHitTestVisible=false};
+    Point boxOrigin;
+    double? snappedTime,zoomAnchor;
 
     void SetupTimeline(){
         Rate.ItemsSource=new[]{"0.5×","1×","1.5×","2×"};
         Rate.SelectedIndex=1;
         Rail.ScrollChanged+=(_,_)=>DrawLane();
         Zoom.ValueChanged+=(_,e)=>{
-            double old=Pad+cursor*45*Math.Pow(2,e.OldValue)-Rail.HorizontalOffset;
+            double anchor=zoomAnchor??cursor;
+            double old=Pad+anchor*45*Math.Pow(2,e.OldValue)-Rail.HorizontalOffset;
             DrawLane();
-            Rail.ScrollToHorizontalOffset(X(cursor)-Math.Clamp(old,0,Rail.ViewportWidth));
+            Rail.ScrollToHorizontalOffset(X(anchor)-Math.Clamp(old,0,Rail.ViewportWidth));
         };
         Rail.PreviewMouseWheel+=(_,e)=>{
-            if(Keyboard.Modifiers.HasFlag(ModifierKeys.Control))Zoom.Value+=Math.Sign(e.Delta)*.25;
+            if(Keyboard.Modifiers.HasFlag(ModifierKeys.Control)){
+                if(!Lane.IsMouseCaptured){
+                    zoomAnchor=Seconds(e.GetPosition(Lane).X);
+                    Zoom.Value+=Math.Sign(e.Delta)*.25;
+                    zoomAnchor=null;
+                }
+            }
             else if(Rail.ScrollableHeight>0 && !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
                 Rail.ScrollToVerticalOffset(Rail.VerticalOffset-Math.Sign(e.Delta)*Row);
             else Rail.ScrollToHorizontalOffset(Rail.HorizontalOffset-e.Delta);
@@ -44,7 +56,11 @@ public partial class Editor
         Lane.MouseLeftButtonDown+=BeginDrag;
         Lane.MouseMove+=Drag;
         Lane.MouseLeftButtonUp+=FinishDrag;
-        Lane.LostMouseCapture+=(_,_)=>{ghost.Visibility=Visibility.Hidden;mode=ActionMode.None;};
+        Lane.LostMouseCapture+=(_,_)=>{
+            ghost.Visibility=marquee.Visibility=snapLine.Visibility=Visibility.Hidden;
+            mode=ActionMode.None;
+        };
+        Zoom.ToolTip="Timeline zoom  ·  Ctrl + mouse wheel";
         Loaded+=(_,_)=>{UpdateInspector();DrawLane();};
     }
     void More(object s,RoutedEventArgs e)=>Zoom.Value+=.5;
@@ -69,29 +85,38 @@ public partial class Editor
         for(int r=0;r<rows.Length;r++){
             var track=rows[r];
             double y=Ruler+r*Row;
-            string flags=(track.Locked?"Locked ":"")+(track.Hidden?"Hidden ":"")+(track.Muted?"Muted":"");
+            string flags=(track.Locked?"Locked ":"")+(track.Hidden?"Hidden ":"")+(track.Muted?"Muted ":"")+(track.Solo?"Solo":"");
             var b=new Button{Width=145,Height=Row-5,Padding=new(5,2,5,2),
-                ToolTip="Rename, lock, mute or arrange track",Content=new TextBlock{
+                ToolTip="Rename, lock, mute, solo or arrange track",Content=new TextBlock{
                     Text=track.Name+"   ⋯"+(flags.Length>0?"\n"+flags:""),Width=124,
                     TextTrimming=TextTrimming.CharacterEllipsis,FontSize=12}};
             b.Click+=(_,_)=>TrackMenu(track,b);
             Labels.Children.Add(b);Canvas.SetTop(b,y-top);
-            Put(new Border{Width=Lane.Width-Pad,Height=Row-4,Background=ColorOf(track.Id<0?"#1E393F":"#203643"),CornerRadius=new(6)},Pad,y+2);
+            Put(new Border{Width=Math.Max(0,Lane.Width-Pad),Height=Row-4,Background=ColorOf(track.Id<0?"#1E393F":"#203643"),
+                ToolTip="Drag to select clips  ·  Shift to extend selection  ·  Right-click for options",CornerRadius=new(6)},Pad,y+2);
             if(!clips.Any(c=>c.Track==track.Id))
                 Put(new TextBlock{Foreground=ColorOf("#AEC6D0"),Text=track.Id<0?"Drop audio here":track.Id==0?"Import media or drop a clip here":"Drop a video or image here"},left+24,y+18);
         }
+        System.Collections.Generic.List<(int Index,double X,double Y)> joins=[];
         for(int i=0;i<clips.Count;i++){
             var c=clips[i];
             double start=X(c.At),width=c.Length*Scale;
-            if(start+width<left || start>right)continue;
+            if(start+width<left-11 || start>right)continue;
             int r=Array.FindIndex(rows,t=>t.Id==c.Track);
             if(r<0)continue;
             var strip=new Grid{ClipToBounds=true};
             if(c.Poster!=null)strip.Background=new ImageBrush(c.Poster){TileMode=TileMode.Tile,ViewportUnits=BrushMappingMode.Absolute,
                 Viewport=new Rect(0,0,93,52),Stretch=Stretch.UniformToFill};
             bool active=selection.Contains(i);
-            var accent=ColorOf(active?"#9CEFD5":c.Track<0?"#449B95":"#678799");
+            if(start+width<=right+11 && CanTransition(i))joins.Add((i,start+width,Ruler+r*Row));
+            bool sound=c.Kind=="Audio" || (c.Kind=="Video" && c.Audio);
+            if(sound && !c.Missing && width>6 && start+width>left)
+                DrawWaveform(strip,c,width,Math.Max(0,left-start),Math.Min(width,right-start));
+            var color=c.LabelColor is { Length:7 } hex && hex[0]=='#' && hex.Skip(1).All(Uri.IsHexDigit)?ColorOf(hex):null;
+            var accent=active?ColorOf("#9CEFD5"):color??ColorOf(c.Track<0?"#449B95":"#678799");
+            if(color!=null)strip.Children.Add(new Border{Height=5,VerticalAlignment=VerticalAlignment.Top,Background=color});
             string label=c.Graphic?$"{c.Name}   {c.Length:0.##}s":$"{(c.Muted?"Muted · ":"")}{c.Speed:0.#}×   {c.Length:0.##}s   {c.Name}";
+            if(c.IsLocked)label="Locked · "+label;
             string tint=c.Kind switch{
                 "Background"=>background,"Caption"=>"#32605F","Shape"=>"#774A39","Text"=>"#554782",_=>"#254558"};
             if(width>32)strip.Children.Add(new TextBlock{Text=label,TextTrimming=TextTrimming.CharacterEllipsis,
@@ -103,9 +128,25 @@ public partial class Editor
                         Child=new Border{Width=2,Height=15,Background=ColorOf("#1C333B")}});
             Put(new Border{Width=Math.Max(1,width),Height=Row-4,CornerRadius=new(5),BorderBrush=accent,BorderThickness=new(active?2:1),
                 Opacity=rows[r].Hidden?.5:1,Background=ColorOf(c.Missing?"#883344":tint),
-                Child=strip,ToolTip=label+"   "+Clock(c.At)+" – "+Clock(c.Until)},start,Ruler+r*Row+2);
+                Child=strip,ToolTip=label+"   "+Clock(c.At)+" – "+Clock(c.Until)+"\n"+
+                (Locked(c)?"Unlock to edit":"S  Split   ·   Ctrl+D  Duplicate   ·   Delete  Remove"+
+                    (sound?"   ·   M  Mute":""))+"\nRight-click for options"},start,Ruler+r*Row+2);
+        }
+        foreach(var (index,x,y) in joins){
+            var c=clips[index];
+            bool applied=c.Transition!="None";
+            var transition=new Button{
+                Content=applied?"◩":"+",Width=22,Height=22,FontSize=15,Padding=new(0),Margin=new(0),
+                Background=ColorOf(applied?"#9CEFD5":"#10212B"),Foreground=ColorOf(applied?"#10212B":"#C9FFEB"),
+                ToolTip=(applied?$"{c.Transition}  ·  {c.TransitionSeconds:0.##} s":"Add transition")+"  ·  Ctrl+T"
+            };
+            transition.Click+=(_,_)=>EditTransition(index);
+            Put(transition,x-11,y+10);
         }
         Put(ghost,ghostX,ghostY);
+        snapLine.Height=Lane.Height-Ruler;
+        Put(snapLine,X(snappedTime??0)-1,Ruler);
+        Put(marquee,Canvas.GetLeft(marquee),Canvas.GetTop(marquee));
         var corner=new Border{Background=ColorOf("#182F3C"),Width=151,Height=Ruler,
             Child=new TextBlock{Text="TRACKS    ·    "+tracks.Count,FontSize=11,Foreground=ColorOf("#9EBAC5"),Margin=new(12,8,0,0)}};
         Labels.Children.Add(corner);
@@ -134,7 +175,7 @@ public partial class Editor
         ShowHead(true);RefreshPreview(true);
     }
 
-    enum ActionMode {None,Seek,Move,Start,End}
+    enum ActionMode {None,Seek,Move,Start,End,Marquee}
     ActionMode mode;
     double origin,ghostX,ghostY;
     Clip? pending;
@@ -144,7 +185,7 @@ public partial class Editor
         return Enumerable.Range(0,clips.Count).FirstOrDefault(i=>clips[i].Track==track && p.X>=X(clips[i].At) && p.X<X(clips[i].Until),-1);
     }
     ActionMode Handle(Point p,int i){
-        if(i<0)return ActionMode.Seek;
+        if(i<0)return p.Y<Rail.VerticalOffset+Ruler?ActionMode.Seek:ActionMode.Marquee;
         if(i==Index && selection.Count==1 && clips[i].Length*Scale>24){
             if(p.X-X(clips[i].At)<10)return ActionMode.Start;
             if(X(clips[i].Until)-p.X<10)return ActionMode.End;
@@ -164,7 +205,8 @@ public partial class Editor
             DrawLane();UpdateInspector();return;
         }
         mode=Handle(p,i);
-        if(i<0)SeekProject(Seconds(p.X));
+        if(mode==ActionMode.Marquee)boxOrigin=p;
+        else if(i<0)SeekProject(Seconds(p.X));
         else{
             if(!selection.Contains(i))selection.Clear();
             selection.Add(i);Index=i;
@@ -175,10 +217,25 @@ public partial class Editor
         Lane.CaptureMouse();e.Handled=true;
     }
     double Magnet(double t,double width=0){
+        snappedTime=null;
         if(Snap.IsChecked!=true)return Frame(t);
         var edges=clips.Where((_,i)=>!selection.Contains(i)).SelectMany(c=>new[]{c.At,c.Until}).Append(0).Append(cursor);
-        double best=edges.SelectMany(x=>new[]{x,x-width}).MinBy(x=>Math.Abs(x-t));
-        return Math.Abs(best-t)*Scale<=8?best:Frame(t);
+        var best=edges.SelectMany(x=>new[]{(Time:x,Edge:x),(Time:x-width,Edge:x)}).MinBy(p=>Math.Abs(p.Time-t));
+        if(Math.Abs(best.Time-t)*Scale>8)return Frame(t);
+        snappedTime=best.Edge;
+        return best.Time;
+    }
+    void SelectInBox(Rect bounds,bool extend){
+        if(!extend)selection.Clear();
+        var rows=Rows;
+        for(int i=0;i<clips.Count;i++){
+            var c=clips[i];
+            var y=Ruler+Row*Array.FindIndex(rows,t=>t.Id==c.Track);
+            if(bounds.IntersectsWith(new Rect(X(c.At),y+2,c.Length*Scale,Row-4)))selection.Add(i);
+        }
+        Index=selection.FirstOrDefault(-1);
+        DrawLane();UpdateInspector();RefreshPreview(true);
+        Status.Text=selection.Count+" selected";
     }
     void Drag(object sender,MouseEventArgs e){
         var p=e.GetPosition(Lane);
@@ -187,7 +244,21 @@ public partial class Editor
             return;
         }
         if(mode==ActionMode.Seek){SeekProject(Seconds(p.X));return;}
+        if(mode==ActionMode.Marquee){
+            var bounds=new Rect(boxOrigin,p);
+            if(bounds.Width<3 && bounds.Height<3 && !marquee.IsVisible)return;
+            marquee.Visibility=Visibility.Visible;
+            Canvas.SetLeft(marquee,bounds.Left);Canvas.SetTop(marquee,bounds.Top);
+            marquee.Width=bounds.Width;marquee.Height=bounds.Height;
+            var localPoint=e.GetPosition(Rail);
+            if(localPoint.Y<Ruler || localPoint.Y>Rail.ViewportHeight-10)
+                Rail.ScrollToVerticalOffset(Rail.VerticalOffset+(localPoint.Y<Ruler?-12:12));
+            if(localPoint.X<15 || localPoint.X>Rail.ViewportWidth-15)
+                Rail.ScrollToHorizontalOffset(Rail.HorizontalOffset+(localPoint.X<15?-18:18));
+            return;
+        }
         if(Current is not Clip c)return;
+        snapLine.Visibility=Visibility.Hidden;
         double delta=(p.X-origin)/Scale;
         if(Math.Abs(p.X-origin)<3 && RowAt(p.Y)==c.Track){pending=null;ghost.Visibility=Visibility.Hidden;return;}
         int track=RowAt(p.Y)??c.Track;
@@ -203,6 +274,10 @@ public partial class Editor
         ghostY=Ruler+Row*Array.FindIndex(Rows,t=>t.Id==pending.Track)+2;
         ghost.Width=Math.Max(1,pending.Length*Scale);ghost.Visibility=Visibility.Visible;
         Canvas.SetLeft(ghost,ghostX);Canvas.SetTop(ghost,ghostY);
+        if(snappedTime is double edge && (Math.Abs(edge-pending.At)<Eps || Math.Abs(edge-pending.Until)<Eps)){
+            Canvas.SetLeft(snapLine,X(edge)-1);
+            snapLine.Visibility=Visibility.Visible;
+        }
         Status.Text=$"{Clock(pending.At)} – {Clock(pending.Until)}   ·   {pending.Length:0.###} s   ·   {TrackBy(pending.Track).Name}";
         double local=e.GetPosition(Rail).X;
         if(local<15 || local>Rail.ViewportWidth-15)Rail.ScrollToHorizontalOffset(Rail.HorizontalOffset+(local<15?-18:18));
@@ -210,7 +285,13 @@ public partial class Editor
     void FinishDrag(object sender,MouseButtonEventArgs e){
         if(!Lane.IsMouseCaptured)return;
         var action=mode;
+        bool boxed=marquee.IsVisible;
         Lane.ReleaseMouseCapture();
+        if(action==ActionMode.Marquee){
+            if(boxed)SelectInBox(new Rect(boxOrigin,e.GetPosition(Lane)),Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
+            else SeekProject(Seconds(boxOrigin.X));
+            return;
+        }
         if(pending is not Clip next || Current is not Clip c)return;
         if(action!=ActionMode.Move){Replace(next);return;}
         var edits=clips.ToList();

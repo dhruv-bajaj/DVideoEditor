@@ -41,6 +41,7 @@ public partial class Editor
         };
         Closed += (_, _) =>
         {
+            waveStop.Cancel();
             Pause();
             foreach (var layer in layers.Values) ReleaseLayer(layer);
             layers.Clear();
@@ -61,7 +62,7 @@ public partial class Editor
             if (time < c.At || time >= c.At + c.Length || c.Kind == "Background") continue;
             var track = tracks.Find(t => t.Id == c.Track);
             bool visible = c.Track >= 0 && c.Kind != "Audio" && track?.Hidden != true;
-            bool audible = c.Audio && !c.Muted && track?.Muted != true;
+            bool audible = AudioMix.Audible(c) && !TrackSilent(c.Track);
             if (!visible && !audible) continue;
             if (!layers.TryGetValue(c.Track, out var layer) || !ReferenceEquals(c, layer.Clip))
             {
@@ -74,13 +75,17 @@ public partial class Editor
             if (layer.View == null) continue;
             layer.View.Opacity = visible ? c.Box?.Opacity??1 : 0;
             if (layer.Player is MediaElement player && !layer.Failed)
+            {
                 player.IsMuted = !audible;
+                player.Volume = audible ? AudioMix.Level(c,time,clips,TrackSilent) : 0;
+            }
         }
         foreach (var pair in layers.Where(x => !x.Value.Active).ToArray())
         {
             layers.Remove(pair.Key);
             ReleaseLayer(pair.Value);
         }
+        UpdateTransitions();
         SyncPreview(force || !playing);
         Handles.Visibility=playing?Visibility.Hidden:Visibility.Visible;
         if(!playing)UpdateCanvasTools();
@@ -124,7 +129,7 @@ public partial class Editor
                 layer.Opening = false;
                 player.SpeedRatio = c.Speed;
                 Composition.Position(layer.View,box);
-                if (tracks.Find(t=>t.Id==c.Track)?.Hidden==true)layer.View.Opacity=0;
+                if (c.Kind=="Audio" || tracks.Find(t=>t.Id==c.Track)?.Hidden==true)layer.View.Opacity=0;
                 SyncPreview(true);
             };
             player.BufferingStarted += (_, _) =>

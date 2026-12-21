@@ -24,6 +24,7 @@ public partial class Editor
                 Remember();NewTrack(audio);TrackChanged();
                 if(audio)Rail.ScrollToBottom();else Rail.ScrollToTop();
             });
+        Option(menu,"Record voiceover…",()=>Voiceover(sender,e));
         menu.IsOpen=true;
     }
     void TrackChanged(){
@@ -34,6 +35,12 @@ public partial class Editor
         void Set(TrackInfo t){Remember();tracks[tracks.IndexOf(track)]=t;TrackChanged();}
         Option(menu,track.Locked?"Unlock":"Lock",()=>Set(track with{Locked=!track.Locked}));
         Option(menu,track.Muted?"Unmute":"Mute",()=>Set(track with{Muted=!track.Muted}));
+        Option(menu,track.Solo?"Clear solo":"Solo",()=>Set(track with{Solo=!track.Solo}));
+        if(tracks.Any(t=>t.Solo))Option(menu,"Clear all solos",()=>{
+            Remember();
+            for(int i=0;i<tracks.Count;i++)tracks[i]=tracks[i] with{Solo=false};
+            TrackChanged();
+        });
         if(track.Id>=0)Option(menu,track.Hidden?"Show":"Hide",()=>Set(track with{Hidden=!track.Hidden}));
         Option(menu,"Rename…",()=>{
             var name=Microsoft.VisualBasic.Interaction.InputBox("Track name","Rename track",track.Name).Trim();
@@ -57,6 +64,7 @@ public partial class Editor
                 });
             }
             Option(menu,"Delete track…",()=>{
+                if(clips.Any(c=>c.Track==track.Id && c.IsLocked)){Status.Text="Unlock clips before deleting this track";return;}
                 int count=clips.Count(c=>c.Track==track.Id);
                 if(count>0 && MessageBox.Show(this,$"Remove this track and {count} clip(s)?","Delete track",MessageBoxButton.OKCancel)!=MessageBoxResult.OK)return;
                 Remember();
