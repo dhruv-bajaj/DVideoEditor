@@ -22,6 +22,9 @@ public record TrackInfo(int Id,string Name,bool Locked=false,bool Hidden=false,b
 public record Clip(string FilePath, double Duration, bool Audio, double Start, double End)
 {
     public TransformSpec? Box {get;init;}
+    public VisualAdjustments? Look {get;init;}
+    public bool CircleCrop {get;init;}
+    public double GifPeriod {get;init;}
     public ArtSpec? Art {get;init;}
     public TextAnimation? Animation {get;init;}
     public bool StyleOverride {get;init;}
@@ -94,7 +97,9 @@ public partial class Editor : Window
         var app=new Application();
         InstallTheme(app);
         int suite=args.Length==2?Array.IndexOf(new[]{"--r2-test","--r3-test","--r4-test","--r5-test","--r6-test","--r7-test"},args[0]):-1;
-        var window=new Editor(suite>=0 || (args.Length>0 && args[0]=="--preview-test"));
+        bool visualTest=args.Length==2 && args[0]=="--r8-test";
+        var window=new Editor(visualTest || suite>=0 || (args.Length>0 && args[0]=="--preview-test"));
+        if(visualTest)window.Loaded+=async (_,_)=>await window.TestVisuals(args[1]);
         if(suite>=0)window.Loaded+=async (_,_)=>await window.TestR3(args[1],suite>=2,suite>=3,suite>=4,suite>=5);
         if(args.Length==2 && args[0]=="--preview-test"){
             window.Loaded+=async (_,_)=>{

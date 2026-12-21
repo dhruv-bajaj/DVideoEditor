@@ -99,7 +99,7 @@ public partial class Editor
         var italic=Flag("Italic",a.Italic);
         var underline=Flag("Underline",a.Underline);
         if(shape){
-            geometry=Choice("Shape",shapeNames,a.Shape);
+            geometry=Choice("Shape",shapeNames.Concat(Stickers.Items.Keys).ToArray(),a.Shape);
             Label("Stroke width (px)");
             lineWidth=Field(panel,"Stroke width",a.StrokeWidth.ToString());
         }else{

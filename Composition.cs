@@ -25,12 +25,15 @@ static class Composition
         view.RenderTransform=new RotateTransform(box.Rotation);
         view.Opacity=box.Opacity;
         if(view is Canvas canvas && canvas.Children.Count>0 && canvas.Children[0] is FrameworkElement media){
+            bool circular=canvas.Tag is Clip {CircleCrop:true};
+            double diameter=Math.Min(box.W,box.H);
+            canvas.Clip=circular?new EllipseGeometry(new Point(box.W/2,box.H/2),diameter/2,diameter/2):null;
             double w=0,h=0;
             if(media is Image image && image.Source is BitmapSource src){w=src.PixelWidth;h=src.PixelHeight;}
             if(media is MediaElement video){w=video.NaturalVideoWidth;h=video.NaturalVideoHeight;}
             if(w<=0 || h<=0)return;
             double cw=w*box.CropW,ch=h*box.CropH;
-            double scale=box.Cover?Math.Max(box.W/cw,box.H/ch):Math.Min(box.W/cw,box.H/ch);
+            double scale=circular?diameter/Math.Min(cw,ch):box.Cover?Math.Max(box.W/cw,box.H/ch):Math.Min(box.W/cw,box.H/ch);
             media.Width=w*scale;media.Height=h*scale;
             Canvas.SetLeft(media,(box.W-cw*scale)/2-box.CropX*media.Width);
             Canvas.SetTop(media,(box.H-ch*scale)/2-box.CropY*media.Height);
@@ -41,7 +44,10 @@ static class Composition
     public static FrameworkElement Layout(Clip c,TransformSpec box,FrameworkElement? source=null){
         FrameworkElement element;
         if(c.Graphic)element=new Grid{ClipToBounds=true,Children={Artwork.Create(c,box)}};
-        else element=new Canvas{ClipToBounds=true,Children={source!}};
+        else{
+            element=new Canvas{Tag=c,ClipToBounds=true,Children={source!}};
+            if(c.Look is {} look)look.Apply(source!,element);
+        }
         Position(element,box);
         return element;
     }

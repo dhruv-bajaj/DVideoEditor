@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 
@@ -75,7 +75,7 @@ public partial class Editor
         Stage.Height=projectHeight;
         Stage.Background=ColorOf(background);
         ProjectName.Text=projectName;
-        Title=$"{projectName} — Luma Studio R7";
+        Title=$"{projectName} — Luma Studio R8";
         SizeStage();
         DrawLane();
     }

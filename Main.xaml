@@ -95,13 +95,14 @@
       <Button Content="−1f" Click="PreviousFrame"/><Button x:Name="PlayButton" Content="▶" Click="Play" ToolTip="Play or pause (Space)" Style="{StaticResource Primary}" FontSize="17" Padding="15,6" Margin="12,1"/>
       <Button Content="+1f" Click="NextFrame"/><Button Content="⛶" Click="Fullscreen" ToolTip="Clean preview (F11) • Space to play, arrows to seek, Home to restart"/><TextBlock x:Name="Total" VerticalAlignment="Center" Text="0:00.0" Foreground="{StaticResource Muted}" FontSize="11" FontFamily="Consolas"/>
      </StackPanel>
-     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,5">
+       <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,5">
       <Button Content="Text" Click="TextClick" ToolTip="Add a title or body text"/>
       <Button Content="Shape" Click="ShapeClick"/>
+      <Button Content="Stickers" Click="StickersClick"/>
       <Button Content="Captions" Click="CaptionsClick"/>
       <Button Content="Voiceover" Click="Voiceover" ToolTip="Record microphone audio"/>
       <ComboBox x:Name="CanvasScale" HorizontalAlignment="Right" VerticalContentAlignment="Center" Width="74" Margin="3" ToolTip="Canvas zoom"/>
-     </DockPanel>
+       </WrapPanel>
      <Grid x:Name="Viewport" ClipToBounds="True">
       <ScrollViewer x:Name="StageScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" CanContentScroll="False">
        <Viewbox x:Name="StageView" Stretch="Uniform" VerticalAlignment="Center" HorizontalAlignment="Center">

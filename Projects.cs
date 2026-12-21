@@ -24,7 +24,7 @@ public partial class Editor
     static string RecentPath=>Path.Combine(DataDir,"recent.json");
     string recoveryPath=Path.Combine(DataDir,Guid.NewGuid()+".recovery");
     sealed record SavedProject(string Id,long Revision,string Name,string Background,int Width,int Height,
-        List<Clip> Media,List<Clip> Timeline,int SchemaVersion=7,List<TrackInfo>? Tracks=null);
+        List<Clip> Media,List<Clip> Timeline,int SchemaVersion=8,List<TrackInfo>? Tracks=null);
     SavedProject Snapshot()=>new(projectId,revision+1,projectName,background,projectWidth,projectHeight,
         assets.ToList(),clips.ToList(),Tracks:tracks.ToList());
     static void AtomicWrite<T>(string path,T data){
@@ -55,6 +55,8 @@ public partial class Editor
            doc.Tracks.Select(t=>t.Id).Distinct().Count()!=doc.Tracks.Count)
             throw new InvalidDataException("Invalid project tracks.");
         foreach(var c in doc.Timeline.Concat(doc.Media)){
+            if(c.Look is {Valid:false} || c.GifPeriod<0 || !double.IsFinite(c.GifPeriod) || (c.GifPeriod>0 && c.Kind!="Image"))
+                throw new InvalidDataException("Invalid visual settings for "+c.Name);
             if(c.Animation!=null && (c.Kind is not ("Text" or "Caption") || !TextMotion.Valid(c.Animation)))
                 throw new InvalidDataException("Invalid text animation for "+c.Name);
             if(c.Slot==null || !MotionNames.Contains(c.Enter) || !MotionNames.Contains(c.Exit) ||
@@ -94,7 +96,7 @@ public partial class Editor
             return upgraded;
         }
         var doc=JsonSerializer.Deserialize<SavedProject>(text)??throw new InvalidDataException();
-        if(doc.SchemaVersion is not (1 or 2 or 3 or 4 or 5 or 6 or 7) || doc.Media==null || doc.Timeline==null || doc.Name==null ||
+        if(doc.SchemaVersion is not (1 or 2 or 3 or 4 or 5 or 6 or 7 or 8) || doc.Media==null || doc.Timeline==null || doc.Name==null ||
            (doc.Width,doc.Height) is not ((1920,1080) or (1080,1920) or (1080,1080)) ||
            doc.Background==null || !System.Text.RegularExpressions.Regex.IsMatch(doc.Background,"^#[a-fA-F0-9]{6}$"))
             throw new InvalidDataException("Unsupported or invalid Luma project.");
@@ -164,7 +166,7 @@ public partial class Editor
             }
             AtomicWrite(legacy,audioDoc);
         }
-        return read.SchemaVersion==7 && read.Name==projectName && read.Width==projectWidth && restored.media.Count==assets.Count &&
+        return read.SchemaVersion==8 && read.Name==projectName && read.Width==projectWidth && restored.media.Count==assets.Count &&
             read.Tracks!.SequenceEqual(tracks) &&
             restored.timeline.Select(EditState).SequenceEqual(clips.Select(EditState));
     }
@@ -203,7 +205,7 @@ public partial class Editor
     }
     void InitProjects(){
         initializedProjects=true;
-        ProjectName.Text=projectName; Title=projectName+" — Luma Studio R7";
+        ProjectName.Text=projectName; Title=projectName+" — Luma Studio R8";
         SaveState.Text="Not saved";
         autosave.Tick+=(_,_)=>{autosave.Stop();if(dirty)Persist(false);};
         Closing+=(_,args)=>{
@@ -231,7 +233,7 @@ public partial class Editor
         };
     }
     void ProjectChanged(){
-        ProjectName.Text=projectName; Title=projectName+" — Luma Studio R7";
+        ProjectName.Text=projectName; Title=projectName+" — Luma Studio R8";
         if(!initializedProjects)return;
         dirty=true;
         SaveState.Text="Unsaved changes";
@@ -308,7 +310,7 @@ public partial class Editor
         projectWidth=doc.Width;projectHeight=doc.Height;
         ApplyProject(media,timeline,doc.Tracks);
         UpdateStage();
-        ProjectName.Text=projectName; Title=projectName+" — Luma Studio R7";
+        ProjectName.Text=projectName; Title=projectName+" — Luma Studio R8";
         dirty=false;
         SaveState.Text=path==null?"Not saved":"Saved";
         if(path!=null && !testing)try{TrackRecent(path);}catch(Exception ex){Status.Text=ex.Message;}

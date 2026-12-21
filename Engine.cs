@@ -71,9 +71,10 @@ static partial class Engine
             !(s.TryGetProperty("disposition",out var d) && d.TryGetProperty("attached_pic",out var a) && a.GetInt32()!=0));
         if(!visual && !audio)throw new InvalidDataException("No video, image or audio stream found.");
         string container=format.GetProperty("format_name").GetString()??"";
+        bool gif=container=="gif";
         bool image=visual && !audio && (container.EndsWith("_pipe",StringComparison.Ordinal) || container is "image2" or "image2pipe" or "bmp" or "webp" or "png" or "jpeg");
         double duration=5;
-        if(!image && (!format.TryGetProperty("duration",out var length) ||
+        if(!image && !gif && (!format.TryGetProperty("duration",out var length) ||
             !double.TryParse(length.GetString(),NumberStyles.Float,CultureInfo.InvariantCulture,out duration) ||
             !double.IsFinite(duration) || duration<=0))throw new InvalidDataException("Cannot determine media duration.");
         string temp=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".png");
@@ -92,6 +93,14 @@ static partial class Engine
             poster.StreamSource=stream;
             poster.EndInit();
             poster.Freeze();
+            if(gif){
+                double period=0;
+                if(format.TryGetProperty("duration",out var d) && double.TryParse(d.GetString(),NumberStyles.Float,CultureInfo.InvariantCulture,out period)
+                    && period>0 && double.IsFinite(period))
+                    await GifPreview.Cache(path,poster,period,token).ConfigureAwait(false);
+                else period=0;
+                return new Clip(path,5,false,0,5){Kind="Image",Poster=poster,GifPeriod=period};
+            }
             token.ThrowIfCancellationRequested();
             return new Clip(path,duration,audio,0,duration){Kind=image?"Image":visual?"Video":"Audio",Poster=poster};
         } finally{ File.Delete(temp); }
@@ -175,6 +184,7 @@ static partial class Engine
                     bool draw=!c.Hidden && (c.Graphic || c.Kind is "Image" or "Video");
                     bool sound=AudioMix.Audible(c);
                     if(!draw && !sound)continue;
+                    if(c.GifPeriod>0)args.AddRange(["-stream_loop","-1","-ignore_loop","1"]);
                     if(!c.Graphic && c.Kind!="Image"){
                         double offset=c.Start+(frame-span.start)/30d*c.Speed;
                         args.AddRange(["-ss",Seconds(offset),"-t",Seconds(Math.Max(0.000001,c.End-offset))]);
@@ -188,17 +198,30 @@ static partial class Engine
                         var b=c.Bounds(projectWidth,projectHeight);
                         double sx=(double)width/projectWidth,sy=(double)height/projectHeight;
                         int w=Math.Max(2,(int)Math.Round(b.W*sx)),h=Math.Max(2,(int)Math.Round(b.H*sy));
-                        string fit=b.Cover?"increase":"decrease";
-                        string bound=b.Cover?$"crop={w}:{h}":$"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=black@0";
+                        if(c.CircleCrop)w=h=Math.Min(w,h);
+                        bool cover=b.Cover || c.CircleCrop;
+                        string fit=cover?"increase":"decrease";
+                        string bound=cover?$"crop={w}:{h}":$"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=black@0";
                         string angle=Seconds(b.Rotation*Math.PI/180);
                         string rotation=Math.Abs(b.Rotation)<.0001?"":$",rotate={angle}:ow=rotw({angle}):oh=roth({angle}):c=none";
                         string crop=b.CropW==1 && b.CropH==1?"":$"crop=iw*{Seconds(b.CropW)}:ih*{Seconds(b.CropH)}:iw*{Seconds(b.CropX)}:ih*{Seconds(b.CropY)},";
                         var first=incoming && (c.Start==0 || c.Kind=="Image")?"trim=end_frame=1,":"";
+                        if(c.GifPeriod>0 && !incoming){
+                            double phase=(c.Start+Math.Max(0,frame/30d-c.At)*c.Speed)%c.GifPeriod;
+                            first=$"fps=30,trim=start={Seconds(phase)},";
+                        }
                         var lead=incoming && c.Kind=="Video" && c.Start>0?Math.Max(0,c.At-frame/30d-c.Start/c.Speed):0;
                         var pad=lead>0?$",tpad=start_mode=clone:start_duration={Seconds(lead)}":"";
                         var (motion,shift)=MotionFilters(c,index,width,frame/30d-c.At,incoming);
                         filters.Add($"[{index}:V:0]{first}settb=AVTB,setpts=(PTS-STARTPTS)/{Seconds(c.Speed)},format=rgba,{crop}"+
-                            $"scale={w}:{h}:force_original_aspect_ratio={fit}:reset_sar=1,format=rgba,{bound},colorchannelmixer=aa={Seconds(b.Opacity)}{rotation}{motion}{pad}[fg{index}]");
+                            $"scale={w}:{h}:force_original_aspect_ratio={fit}:reset_sar=1,format=rgba,{bound}{c.Look?.Filter(sx)},colorchannelmixer=aa={Seconds(b.Opacity)}[base{index}]");
+                        if(c.CircleCrop){
+                            filters.Add($"[base{index}]split=2[rgb{index}][alpha{index}]");
+                            filters.Add($"[alpha{index}]alphaextract,geq=lum='p(X,Y)*clip(W/2-hypot(X+0.5-W/2,Y+0.5-H/2)+0.5,0,1)'[mask{index}]");
+                            filters.Add($"[rgb{index}][mask{index}]alphamerge[round{index}]");
+                        }
+                        var prepared=c.CircleCrop?"round":"base";
+                        filters.Add($"[{prepared}{index}]null{rotation}{motion}{pad}[fg{index}]");
                         filters.Add($"{source}[fg{index}]overlay={Seconds((b.X+b.W/2)*sx)}-w/2{shift}:{Seconds((b.Y+b.H/2)*sy)}-h/2:eof_action=repeat[v{index}]");
                         return $"[v{index}]";
                     }

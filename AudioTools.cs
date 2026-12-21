@@ -91,7 +91,7 @@ public partial class Editor
         if(lane==null && tracks.Count>=20){Status.Text="Free an audio track first";return;}
         Remember();
         clips[Index]=c with{Muted=true};
-        clips.Add(c with{Kind="Audio",Box=null,Muted=false,Track=lane??NewTrack(true),Poster=null,Transition="None"});
+        clips.Add(c with{Kind="Audio",Box=null,Look=null,CircleCrop=false,Muted=false,Track=lane??NewTrack(true),Poster=null,Transition="None"});
         Select(clips.Count-1,Math.Max(0,cursor-c.At));
         ProjectChanged();
         Rail.ScrollToBottom();

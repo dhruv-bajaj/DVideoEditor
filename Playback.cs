@@ -90,6 +90,9 @@ public partial class Editor
                 continue;
             }
             if (layer.View == null) continue;
+            if(c.GifPeriod>0 && layer.View is Canvas host && host.Children[0] is Image gif){
+                gif.Source=GifPreview.At(c,time);
+            }
             ApplyMotion(layer.View,c,time,projectWidth);
             if(!visible)layer.View.Opacity=0;
             if (layer.Player is MediaElement player && !layer.Failed)
@@ -151,7 +154,7 @@ public partial class Editor
         if(c.Graphic)layer.View=Composition.Layout(c,box);
         else if (c.Kind == "Image")
         {
-            layer.View = Composition.Layout(c,box,new Image { Source = PreviewStill(c), Stretch = Stretch.Fill });
+            layer.View = Composition.Layout(c,box,new Image { Source = c.GifPeriod>0?GifPreview.At(c,PreviewTime):PreviewStill(c), Stretch = Stretch.Fill });
         }
         else
         {

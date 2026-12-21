@@ -14,7 +14,7 @@ namespace Luma;
 
 public partial class Editor
 {
-    const string MediaTypes="Supported media|*.mp4;*.mov;*.m4v;*.wmv;*.avi;*.mkv;*.webm;*.jpg;*.jpeg;*.png;*.webp;*.wav;*.mp3;*.m4a;*.aac;*.flac|All files|*.*";
+    const string MediaTypes="Supported media|*.mp4;*.mov;*.m4v;*.wmv;*.avi;*.mkv;*.webm;*.jpg;*.jpeg;*.png;*.gif;*.webp;*.wav;*.mp3;*.m4a;*.aac;*.flac|All files|*.*";
     CancellationTokenSource? importing;
     Point? grab;
     public static readonly DependencyProperty ThumbnailVisibilityProperty=DependencyProperty.Register(
@@ -232,7 +232,7 @@ public partial class Editor
     }
     // Detached audio and the original video share a library ID, but have distinct timeline roles.
     static Clip WithSource(Clip edit,Clip source)=>edit with{
-        Audio=source.Audio,
+        Audio=source.Audio,GifPeriod=source.GifPeriod,
         Id=source.Id,FilePath=source.FilePath,Missing=source.Missing,DisplayName=source.DisplayName,
         Poster=edit.Kind=="Audio"?null:source.Poster,Duration=edit.Kind=="Image"?edit.Duration:source.Duration
     };

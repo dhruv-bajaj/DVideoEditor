@@ -44,7 +44,7 @@ public partial class Editor
         };
         if(save.ShowDialog(this)!=true)return;
         try{
-            var copy=doc with{Id=Guid.NewGuid().ToString("N"),Revision=1,SchemaVersion=7};
+            var copy=doc with{Id=Guid.NewGuid().ToString("N"),Revision=1,SchemaVersion=8};
             ValidateTracks(copy);
             if(copy.Timeline.Any(c=>c.Box?.IsValid()==false))throw new InvalidDataException("A layer is too large. Reduce its dimensions and retry.");
             AtomicWrite(save.FileName,copy);

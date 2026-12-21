@@ -33,6 +33,7 @@ public static partial class Artwork
                 "Circle" or "Ellipse"=>new Ellipse(),
                 "Rounded rectangle"=>new Rectangle{RadiusX=Math.Min(box.W,box.H)*.14,RadiusY=Math.Min(box.W,box.H)*.14},
                 "Line"=>new Line{X1=0,Y1=box.H/2,X2=box.W,Y2=box.H/2},
+                _ when Stickers.Items.TryGetValue(art.Shape,out var sticker)=>Stickers.Draw(sticker.path),
                 _=>new Rectangle()
             };
             shape.Fill=BrushFor(art.Color);

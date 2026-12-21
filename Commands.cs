@@ -120,6 +120,12 @@ public partial class Editor
         var group=selection.Select(i=>clips[i]).ToList();
         bool one=group.Count==1,edit=!group.Any(Locked);
         if(one){
+            if(c.Kind is "Image" or "Video"){
+                Add("Effects and filters…","",EffectsDialog,edit);
+                Add(c.CircleCrop?"Remove circular crop":"Circular webcam crop","",ToggleCircle,edit);
+                Add("Place webcam in corner","",WebcamInset,edit);
+                Line();
+            }
             if(c.Kind is "Text" or "Caption"){
                 Add("Edit text…","Enter",EditSelectedText,edit);
                 Add("Styles and effects…","",StyleGallery,edit);

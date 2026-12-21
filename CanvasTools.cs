@@ -14,6 +14,8 @@ public partial class Editor
 {
     readonly ComboBox layerPicker=new(){Margin=new(3),MinHeight=26,ToolTip="Layers at playhead"};
     readonly StackPanel geom=new();
+    readonly StackPanel mediaTools=new();
+    readonly CheckBox circle=new(){Content="Circular webcam crop",Foreground=Brushes.White,Margin=new(4)};
     readonly List<TextBox> nums=new();
     readonly CheckBox safeCheck=new(){Content="Safe area",Margin=new(4),Foreground=Brushes.White};
     readonly CheckBox ratioCheck=new(){Content="Lock aspect",Margin=new(4),Foreground=Brushes.White,IsChecked=true};
@@ -65,6 +67,11 @@ public partial class Editor
             return row;
         }
         Row(("↓ Lower",()=>Level(-1)),("↑ Raise",()=>Level(1)));
+        geom.Children.Add(mediaTools);
+        AddAction(mediaTools,"Effects and filters…",EffectsDialog);
+        mediaTools.Children.Add(circle);
+        circle.Click+=(_,_)=>ToggleCircle();
+        AddAction(mediaTools,"Place webcam in corner",WebcamInset).ToolTip="Make a small circular inset at the bottom right";
         geom.Children.Add(Fields("X","Y","Width","Height","Angle °","Opacity %"));
         geom.Children.Add(ratioCheck);geom.Children.Add(fillCheck);
         geom.Children.Add(new Expander{Header="Source crop (%)",Foreground=Brushes.White,Margin=new(3,5,3,3),Content=Fields("Left","Top","Width","Height")});
@@ -94,6 +101,9 @@ public partial class Editor
         geom.Visibility=show?Visibility.Visible:Visibility.Collapsed;
         geom.IsEnabled=show && selection.Count==1 && !Locked(Current!) && !TrackBy(Current!.Track).Hidden;
         fillCheck.Visibility=Current?.SourceFile==true?Visibility.Visible:Visibility.Collapsed;
+        mediaTools.Visibility=fillCheck.Visibility;
+        circle.IsChecked=Current?.CircleCrop==true;
+        fillCheck.IsEnabled=!circle.IsChecked.Value;
         foreach(var crop in geom.Children.OfType<Expander>())crop.Visibility=fillCheck.Visibility;
         if(show && !nums.Any(n=>n.IsKeyboardFocused))WriteBox(Current!.Bounds(projectWidth,projectHeight));
         Outline();
@@ -205,6 +215,7 @@ public partial class Editor
             if((!includeLocked && Locked(c)) || c.Kind=="Background")continue;
             var b=c.Bounds(projectWidth,projectHeight);
             var v=Turn(p-CenterOf(b),-b.Rotation);
+            if(c.CircleCrop && v.Length>Math.Min(b.W,b.H)/2)continue;
             if(Math.Abs(v.X)<=b.W/2 && Math.Abs(v.Y)<=b.H/2)return i;
         }
         return -1;
