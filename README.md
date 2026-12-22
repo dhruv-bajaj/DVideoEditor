@@ -1,24 +1,42 @@
-# DVideoEditor
+# DVideoEditor for Windows
 
-A native multitrack video editor for Windows x64. Edit on your PC, record narration, animate captions and export up to 2K. The installer and portable package include the .NET desktop runtime, FFmpeg and FFprobe.
+**Windows x64 only · Windows 11 recommended**
 
-[Product website](https://dhruv-bajaj.github.io/DVideoEditor/) · [Download installer](https://github.com/dhruv-bajaj/DVideoEditor/releases/latest/download/DVideoEditor-Setup.exe) · [Download portable ZIP](https://github.com/dhruv-bajaj/DVideoEditor/releases/latest/download/DVideoEditor-Portable.zip) · [Release notes](releases/R10.1.md) · [All releases](https://github.com/dhruv-bajaj/DVideoEditor/releases)
+Edit video on a multitrack timeline, record voiceovers, animate subtitles and export up to 2K. DVideoEditor runs natively on your PC. You can edit and export offline.
+
+## Download for Windows
+
+| Download | How to get started |
+| --- | --- |
+| **[Windows installer (recommended)](https://github.com/dhruv-bajaj/DVideoEditor/releases/latest/download/DVideoEditor-Setup.exe)** | Run `DVideoEditor-Setup.exe` and follow the prompts. Open **DVideoEditor** from the Start menu. |
+| [Portable ZIP](https://github.com/dhruv-bajaj/DVideoEditor/releases/latest/download/DVideoEditor-Portable.zip) | Right-click the ZIP, choose **Extract All**, then run `DVideoEditor.exe` from the extracted folder. Keep the folder contents together. |
+
+Both downloads include the .NET desktop runtime, FFmpeg and FFprobe. GitHub’s **Code → Download ZIP** contains the source code. Use the downloads above to run the app.
+
+[Product website](https://dhruv-bajaj.github.io/DVideoEditor/) · [System requirements](#system-requirements) · [R10.1 release notes](releases/R10.1.md) · [All releases](https://github.com/dhruv-bajaj/DVideoEditor/releases)
 
 ![DVideoEditor with a layered travel project](docs/editor.png)
 
-## Install on Windows
+## Installation and updates
 
-1. Choose the **installer** for a Start menu shortcut, optional desktop shortcut, .dvideo file registration and an uninstaller. The default installation is for the current Windows account. For a **portable** copy, extract the whole ZIP into a new folder and run `DVideoEditor.exe`.
-2. Both downloads are unsigned. Windows may display a publisher warning or block an unsigned build. Keep security protections enabled and contact your administrator if policy blocks installation. Before running the download, compare its SHA-256 hash with [SHA256SUMS.txt](https://github.com/dhruv-bajaj/DVideoEditor/releases/latest/download/SHA256SUMS.txt). A matching hash checks file integrity, not publisher identity.
-3. Keep the media and project files outside the app folder. For R10, download R10.1 directly because the older update checker cannot read point releases. From R10.1 onward choose **Check for updates** to check GitHub manually. Close DVideoEditor before installing a newer release. Portable users should extract updates into a fresh folder.
+The installer sets up the app for your Windows account, registers `.dvideo` project files and includes an uninstaller. You can also choose a desktop shortcut.
 
-Run this from the download folder in PowerShell, substituting the ZIP filename if needed.
+**Upgrading from R10?** Download the update above. R10’s update checker only recognizes whole-number releases. Starting with R10.1, use **Check for updates** in the app.
+
+Back up your projects and keep them and their source media outside the app folder. Close the editor before running a newer installer. For portable updates, extract the new ZIP into a fresh folder.
+
+### Verify your download
+
+Both downloads are unsigned. Windows may display a publisher warning or block installation. Keep security protections enabled and contact your administrator if a policy blocks the app.
+
+In PowerShell, open your download folder and run the command for your file. Compare the result with the corresponding entry in [SHA256SUMS.txt](https://github.com/dhruv-bajaj/DVideoEditor/releases/latest/download/SHA256SUMS.txt). A match confirms file integrity but cannot establish publisher identity.
 
 ```powershell
 Get-FileHash .\DVideoEditor-Setup.exe -Algorithm SHA256
+Get-FileHash .\DVideoEditor-Portable.zip -Algorithm SHA256
 ```
 
-## Requirements
+## System requirements
 
 - Intel or AMD x64 Windows PC. Windows 11 recommended. Windows 10 build 17763 or newer may work but has not been verified across editions. No native ARM64, macOS or Linux build.
 - 8 GB RAM and an SSD recommended. Allow 1 GB for the download and app plus additional workspace for footage, temporary renders and exports.
@@ -33,6 +51,22 @@ Get-FileHash .\DVideoEditor-Setup.exe -Algorithm SHA256
 4. Import SRT captions or type titles. Choose from 36 text looks, mix styles, and add typewriter, word or karaoke timing.
 5. Press **Ctrl+S** to save a **.dvideo** project. It references the original files. To import an older project, use **Open → Import legacy project** and save a new copy. DVideoEditor retains the previous local settings folder for fonts, preferences and recovery.
 6. Export MP4, MOV or WebM at 30 fps. Pick Low, Medium or High quality, up to 2560 × 1440 landscape, 1440 × 2560 portrait or 1440 × 1440 square.
+
+## Style subtitles and navigate the timeline
+
+Select a subtitle and open **Styles and effects**. Choose **Fit text** for a tight background, **Full width** to span the caption box, or **Layer** to fill the entire box. Padding can go down to zero.
+
+Choose **Apply to all captions** to copy the style across editable caption tracks. Each cue keeps its words, timing and position. Locked clips and locked or hidden tracks are skipped. Press **Ctrl+Z** once to undo the batch.
+
+| Shortcut | Action |
+| --- | --- |
+| Shift+click | Select a range on one track |
+| Ctrl+click | Add or remove individual clips, including across tracks |
+| Shift+mouse wheel | Scroll horizontally along the timeline |
+| Ctrl+mouse wheel | Zoom the timeline under the pointer |
+| Shift+Z | Fit the project in the timeline |
+
+To style only the selected titles or captions, choose **Apply to selection**.
 
 ## Build and test
 
