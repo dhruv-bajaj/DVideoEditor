@@ -139,7 +139,7 @@ public partial class Editor
             }catch(Exception ex){MessageBox.Show(dialog,ex.Message,"Import font");}
         });
         AddAction(actions,"Cancel",()=>dialog.Close()).IsCancel=true;
-        body.Children.Add(new TextBlock{Text="Imported fonts stay in Luma on this PC. Use fonts you have permission to use.",Style=(Style)FindResource("Note")});
+        body.Children.Add(new TextBlock{Text="Imported fonts stay in DVideoEditor on this PC. Use fonts you have permission to use.",Style=(Style)FindResource("Note")});
         list.SelectionChanged+=(_,_)=>Update();
         filter.SelectionChanged+=(_,_)=>Populate(a.FontFamily);
         search.TextChanged+=(_,_)=>Populate(a.FontFamily);

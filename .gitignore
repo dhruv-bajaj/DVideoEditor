@@ -3,3 +3,9 @@ obj/
 .vs/
 out/
 *.user
+*.dvideo
+*.luma
+*.recovery
+*.pfx
+*.p12
+.env

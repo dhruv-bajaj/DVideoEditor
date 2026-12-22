@@ -1,7 +1,8 @@
 # Run from the project root with a published, self-contained R7 package.
 param([string]$AppFolder = "out/R7", [string]$FixtureFolder = "out/r7test", [switch]$LongRender)
 $ErrorActionPreference = "Stop"
-$bin = (Resolve-Path $AppFolder).Path
+$bin=(Resolve-Path $AppFolder).Path
+$editorPath=if(Test-Path "$bin/DVideoEditor.exe"){"$bin/DVideoEditor.exe"}else{"$bin/Luma.exe"}
 $folder = (New-Item -ItemType Directory -Path $FixtureFolder -Force).FullName
 
 function Invoke-LumaTool([string]$Command, [string[]]$Arguments) {
@@ -18,7 +19,7 @@ foreach($ext in "mp3","m4a"){
     Invoke-LumaTool "ffmpeg.exe" @("-v","error","-y","-f","lavfi","-i","sine=frequency=$hz","-t","1","$folder/voice.$ext")
 }
 function Invoke-LumaSmoke([string]$Mode, [string]$InputPath) {
-    $process = Start-Process -FilePath "$bin/Luma.exe" -WorkingDirectory $bin -ArgumentList $Mode,('"' + $InputPath + '"') -WindowStyle Hidden -PassThru
+    $process = Start-Process -FilePath $editorPath -WorkingDirectory $bin -ArgumentList $Mode,('"' + $InputPath + '"') -WindowStyle Hidden -PassThru
     if (!$process.WaitForExit(480000)) { $process.Kill(); throw "Timeout in $Mode" }
     if ($process.ExitCode -ne 0) {
         if (Test-Path "$folder/checks.log") { Get-Content "$folder/checks.log" }

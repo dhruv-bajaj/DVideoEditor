@@ -11,7 +11,7 @@ namespace Luma;
 public partial class Editor
 {
     static void InstallTheme(Application app)=>app.Resources.MergedDictionaries.Add(
-        new ResourceDictionary{Source=new Uri("/Luma;component/StudioTheme.xaml",UriKind.Relative)});
+        new ResourceDictionary{Source=new Uri("/DVideoEditor;component/StudioTheme.xaml",UriKind.Relative)});
     readonly List<string> recentColors=new();
     static Color HueColor(double h){
         double t=h/60;

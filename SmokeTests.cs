@@ -195,7 +195,7 @@ public partial class Editor
             var picture=assets[1];
             ApplyProject([baseVideo,picture],[baseVideo]);
             InsertGraphic("Shape",new ArtSpec(Shape:"Rounded rectangle",Color:"#091D37",Stroke:"#8EF4CE",StrokeWidth:6),new(220,230,1480,440,0,.92));
-            InsertGraphic("Text",new ArtSpec("LUMA STUDIO",FontSize:138,Bold:true,Color:"#A5F6DC"),new(300,280,1320,320));
+            InsertGraphic("Text",new ArtSpec("ALPINE LIGHT",FontSize:138,Bold:true,Color:"#A5F6DC"),new(300,280,1320,320));
             Check(HitLayer(new Point(960,460))==2,"topmost layer hit");
             var title=Current!;
             ModifyCurrent(title with{Box=title.Box! with{Rotation=12,Opacity=.75}});

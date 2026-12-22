@@ -35,11 +35,19 @@ public partial class Editor
             var video=await Engine.Probe(FileAt("camera.mp4"));
             var gif=await Engine.Probe(FileAt("motion.gif"));
             if(r9){
+                Assert(CheckUpdates10(),"update feed validation");
+                Assert(Title.Contains("DVideoEditor") && Icon!=null,"DVideoEditor branding");
                 var picture=await Engine.Probe(FileAt("sample.png"));
                 Assert(CheckPerformance9(picture),"14,400 clip lookup and still cache");
                 Assert(FrameMask.Check(),"frame geometry");
                 Assert(CheckLayers9(video,picture),"layer ordering, background, lock, visibility and undo");
                 Assert(await CheckProjects(dir),"ordered layers reopen");
+                var importFile=FileAt("sample-legacy.luma");
+                AtomicWrite(importFile,Snapshot());
+                var original=File.ReadAllText(importFile);
+                await OpenPath(importFile);
+                Assert(projectPath==null && Destination("Example").DefaultExt.TrimStart('.')=="dvideo" &&
+                    File.ReadAllText(importFile)==original,"legacy import saves as a new .dvideo file");
                 Select(0,.5);Dialog("crop",CropDialog);
                 var menu=BuildMenu(0,cursor,0);
                 menu.PlacementTarget=Handles;menu.IsOpen=true;

@@ -1,0 +1,101 @@
+:root{--bg:#0b151c;--fg:#f7faf9;--soft:#b5c5cd;--mint:#99f2d5;--rule:#2a3941;--max:1312px;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:1rem/1.6 "Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-underline-offset:4px}
+a:hover{color:var(--mint)}
+:focus-visible{outline:3px solid #f5ac59;outline-offset:5px}
+svg{width:1.25em;height:1.25em;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linejoin:round;stroke-linecap:round;vertical-align:middle}
+.symbols{position:absolute;width:0;height:0}
+.skip{position:absolute;top:-100px;padding:1em;background:var(--bg);z-index:5}
+.skip:focus{top:0;left:1em}
+.wrap{width:min(90%,var(--max));margin-inline:auto}
+header,footer,nav,.logo,.external,.release,.portable,.button,figcaption,aside{display:flex;align-items:center}
+header,footer{gap:2rem;padding:1.5rem 0}
+header{border-bottom:1px solid var(--rule)}
+header a,footer a,.release,.portable,.button,figcaption a{text-decoration:none}
+header a,footer a,figcaption{color:var(--soft);font-size:.925rem}
+.logo{font-size:1.3rem;letter-spacing:-.045em;font-weight:700;color:var(--fg);gap:.65rem;margin-right:auto}
+nav{gap:clamp(1rem,3vw,2.7rem)}
+.external{gap:.45rem;padding-left:2rem;border-left:1px solid var(--rule)}
+.external svg,.release svg,figcaption svg{width:1em;height:1em}
+.hero{display:grid;grid-template-columns:40fr 60fr;align-items:center;gap:3%;padding-block:clamp(4rem,7.2vw,7rem)}
+.release,.label,.ruler{font:600 .75rem/1.5 Consolas,"Courier New",monospace;text-transform:uppercase;letter-spacing:.1em}
+.release,.label{color:var(--mint)}
+.release{gap:.45rem;width:fit-content}
+.release:hover,figcaption a:hover,.portable:hover{text-decoration:underline}
+h1,h2,h3,p,figure,dl,dd{margin:0}
+h1{font-size:clamp(3rem,5.88vw,5.35rem);line-height:1.04;letter-spacing:-.065em;margin:1.25rem 0}
+em{color:var(--mint);font-style:normal}
+p,dd{color:var(--soft);text-wrap:pretty}
+.hero p,.split p,#download>p{font-size:clamp(1rem,1.3vw,1.2rem)}
+.hero p{max-width:39ch;margin:1.5rem 0 2rem}
+.button{background:var(--mint);color:#0b2926;font-weight:700;width:fit-content;padding:1rem 1.5rem;border-radius:9px;gap:.8em;line-height:1.4}
+.button:hover{background:#ceffef;color:#0b2926}
+.meta{margin-top:.7rem;color:var(--soft);font-size:.82rem}
+.portable{margin-top:1.2rem;gap:.55rem;font-weight:600;font-size:.94rem;width:fit-content}
+figure{min-width:0;position:relative;isolation:isolate}
+figure:before{content:"";position:absolute;inset:-14% -4%;z-index:-1;background:radial-gradient(ellipse,#29757b88,transparent 71%)}
+.screen,.screen img{display:block;border-radius:10px}
+.screen{box-shadow:0 25px 55px #0006,0 0 0 1px #ffffff30}
+.screen img{width:100%;height:auto}
+figcaption{justify-content:space-between;margin-top:1.15rem;font-size:.8rem}
+.ruler{border-top:1px solid var(--rule);color:#97abb5;font-weight:400;font-size:.69rem;letter-spacing:.045em;background:repeating-linear-gradient(to right,#405059 0 1px,transparent 1px 12px) top center/100% 7px no-repeat}
+.ruler .wrap{display:flex;justify-content:space-between}
+.ruler span{position:relative;padding-block:1.15rem .75rem}
+.ruler span:before{content:"";position:absolute;top:0;left:0;height:13px;border-left:1px solid currentColor}
+.ruler span:nth-child(3){color:var(--mint)}
+.ruler span:nth-child(3):before{border:0;background:var(--mint);height:100%;width:13px;left:-22px;clip-path:polygon(0 0,100% 0,100% 8px,57% 14px,57% 100%,43% 100%,43% 14px,0 8px)}
+.light{background:#f0f6f4;color:#0c2328;--soft:#40565b;--rule:#c5d5d3;--mint:#086c5a;color-scheme:light}
+.section{padding-block:clamp(4rem,7vw,7rem)}
+h2{font-size:clamp(2.25rem,4vw,3.8rem);line-height:1.07;letter-spacing:-.055em;margin:1rem 0 1.35rem;text-wrap:balance}
+h3{font-size:1.4rem;letter-spacing:-.03em;line-height:1.25;margin-bottom:.75rem}
+.features{display:grid;grid-template-columns:repeat(3,1fr);gap:2.75rem 5%;margin:3rem 0}
+.features article{padding-top:1.65rem;border-top:1px solid var(--rule)}
+.features svg{color:var(--mint);height:2.15rem;width:2.15rem;margin-bottom:1.3rem}
+aside{gap:2rem;flex-wrap:wrap;background:#dcece6;padding:1.3rem 1.6rem;border-radius:10px}
+kbd{font:600 .875em Consolas,monospace;padding:.12rem .36rem;border:1px solid #afc5bd;border-bottom-width:2px;border-radius:4px;background:#fff}
+.split{display:grid;grid-template-columns:2fr 3fr;gap:9%}
+dl>div{display:grid;grid-template-columns:1fr 3fr;gap:1rem;border-top:1px solid var(--rule);padding:1.25rem 0}
+dt,summary{font-weight:600}
+#download,footer{border-top:1px solid var(--rule)}
+.downloads{display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;margin:2.5rem 0}
+.downloads article{display:flex;align-items:flex-start;flex-direction:column;padding:clamp(1.5rem,3vw,2.7rem);background:#142630;border-radius:14px;border:1px solid #2e424a;min-width:0}
+.downloads p{margin-bottom:1.75rem}
+.downloads .button{margin-top:auto}
+.secondary{background:transparent;color:var(--mint);box-shadow:inset 0 0 0 1px currentColor}
+code{font-size:.93em;color:#e2f3f4;overflow-wrap:anywhere}
+#verify{padding:1.2rem 0 2.5rem;max-width:86ch}
+p a{color:var(--mint)}
+p a:hover{text-decoration-thickness:2px}
+pre{background:#050d12;padding:1.25rem;border-radius:8px;white-space:pre-wrap}
+details{border-top:1px solid var(--rule)}
+summary{cursor:pointer;padding:1.35rem 0;font-size:1.125rem}
+summary:hover,summary::marker{color:var(--mint)}
+details p{padding-bottom:1.5rem;max-width:80ch}
+footer{padding-block:2rem}
+@media(max-width:1000px){
+  .hero{grid-template-columns:1fr;gap:3rem;text-align:center}
+  .hero p{max-width:53ch;margin-inline:auto}
+  .hero .button,.release,.portable{margin-inline:auto}
+  h1{font-size:clamp(3.4rem,9vw,5.5rem)}
+  .features{grid-template-columns:1fr 1fr}
+  .split{grid-template-columns:1fr;gap:2.5rem}
+  aside{gap:.75rem}
+}
+@media(max-width:740px){
+  header,footer{flex-wrap:wrap;gap:1.2rem;padding-block:1.2rem}
+  nav{order:1;width:100%;justify-content:space-between}
+  .external{border:none;padding:0}
+  .logo{font-size:1.12rem}
+  .hero{padding-block:3rem}
+  .features,.downloads{grid-template-columns:1fr}
+  .features{gap:2rem}
+  .features article{padding-top:1.25rem}
+  .features svg{margin-bottom:1rem}
+  .ruler span:nth-child(even){display:none}
+  dl>div{grid-template-columns:1fr;gap:.45rem}
+  footer .logo{width:100%}
+  h1{font-size:clamp(2.85rem,13vw,4.7rem)}
+  figcaption,.meta{font-size:.75rem}
+  nav a{font-size:.85rem}
+}

@@ -151,7 +151,7 @@ static partial class Engine
             .OrderBy(s=>s.clip.ZOrder).ThenBy(s=>s.clip.Track).ToArray();
         var cuts=spans.SelectMany(s=>new[]{s.start,s.stop}).Concat(spans.Where(s=>s.clip.Transition!="None")
             .Select(s=>Math.Max(s.start,s.stop-Frame(TransitionFx.Length(s.clip))))).Append(0L).Distinct().Order().ToArray();
-        string folder=Path.Combine(Path.GetTempPath(),"Luma-"+Guid.NewGuid());
+        string folder=Path.Combine(Path.GetTempPath(),"DVideoEditor-"+Guid.NewGuid());
         string output=Path.Combine(Path.GetDirectoryName(destination)!,Guid.NewGuid()+extension);
         Directory.CreateDirectory(folder);
         try{

@@ -1,39 +1,51 @@
-﻿# Luma Studio
+# DVideoEditor
 
-A native Windows video editor for projects up to four hours long. Use the timeline for layering video, photos, titles, shapes and captions on a multitrack timeline. Export MP4, MOV or WebM video on your PC.
+A native multitrack video editor for Windows x64. Edit on your PC, record narration, animate captions and export up to 2K. The installer and portable package include the .NET desktop runtime, FFmpeg and FFprobe.
 
-[Download for Windows x64](https://github.com/dhruv-bajaj/GeneralVideoEditor/releases/latest) · [All releases](https://github.com/dhruv-bajaj/GeneralVideoEditor/releases)
+[Product website](https://dhruv-bajaj.github.io/DVideoEditor/) · [Download installer](https://github.com/dhruv-bajaj/DVideoEditor/releases/latest/download/DVideoEditor-Setup.exe) · [Download portable ZIP](https://github.com/dhruv-bajaj/DVideoEditor/releases/latest/download/DVideoEditor-Portable.zip) · [Release notes](releases/R10.md) · [All releases](https://github.com/dhruv-bajaj/DVideoEditor/releases)
 
-[R9 layers, crop and sticker motion](releases/R9.md) · [R8 webcam crop, filters and stickers](releases/R8.md) · [R7 typography and text animation](releases/R7.md) · [R6 transitions, colors and four-hour projects](releases/R6.md) · [R5 templates, motion and 2K](releases/R5.md) · [R4 audio, transitions and shortcuts](releases/R4.md) · [R3 canvas and captions](releases/R3.md) · [R2 export guide](releases/R2.md) · [R1 features](releases/R1.md)
+![DVideoEditor with a layered travel project](docs/editor.png)
 
 ## Install on Windows
 
-1. Sign in to GitHub with an account that has access to this private repository.
-2. Open the latest release above. Under **Assets**, download `Luma-R9-win-x64.zip`. The **Source code** archives contain the development files.
-3. In File Explorer, right-click the downloaded ZIP and choose **Extract All**. Choose a folder you can write to, such as `Documents\Luma Studio`.
-4. Open the extracted folder and double-click **Luma.exe**. Keep the DLLs, FFmpeg, FFprobe and other files together. The package includes the .NET runtime and media tools, so no separate SDK or installer is needed.
-5. Optional — right-click **Luma.exe** and choose **Show more options → Send to → Desktop (create shortcut)**.
+1. Choose the **installer** for a Start menu shortcut, optional desktop shortcut, .dvideo file registration and an uninstaller. The default installation is for the current Windows account. For a **portable** copy, extract the whole ZIP into a new folder and run `DVideoEditor.exe`.
+2. Both downloads are unsigned. Windows may display a publisher warning or block an unsigned build. Keep security protections enabled and contact your administrator if policy blocks installation. Before running the download, compare its SHA-256 hash with [SHA256SUMS.txt](https://github.com/dhruv-bajaj/DVideoEditor/releases/latest/download/SHA256SUMS.txt). A matching hash checks file integrity, not publisher identity.
+3. Keep the media and project files outside the app folder. In the editor choose **Check for updates** to check GitHub manually. Close DVideoEditor before installing a newer release. Portable users should extract updates into a fresh folder.
 
-## Make your first video
+Run this from the download folder in PowerShell, substituting the ZIP filename if needed.
 
-1. Create a landscape, portrait or square project, or choose **Templates** and replace the media placeholders. Choose Import or drop a file from File Explorer onto an empty position in a compatible track.
-2. Press **Space** to play or pause. Click the ruler to seek. Select a clip and drag its ends to trim, or press **S** to split at the playhead. Use **+ Track** for overlays. Import audio to add a separate music track.
-3. Pause and select a layer on the canvas to move, resize or rotate it. Choose **Animate** to set entrance and exit effects. Add **Text** or a **Shape** at the playhead. Right-click a title for **Styles and effects** or **Browse fonts**. Open **Captions** to type lyrics or import an SRT file.
-4. Right-click a clip to edit its audio or choose a color label. Click **+** between adjacent video or image clips to preview a transition. Press **F1** for shortcuts. Save with **Ctrl+S** and keep your media files in place. Back up older projects before saving in R9.
-5. Choose **Export**. Select MP4, MOV or WebM, then choose the resolution and **Low**, **Medium** or **High** quality. Save to a new file. Choose **2K** for 2560 × 1440 landscape, 1440 × 2560 portrait or 1440 × 1440 square.
+```powershell
+Get-FileHash .\DVideoEditor-Setup.exe -Algorithm SHA256
+```
 
-## Arrange layers and crop media
+## Requirements
 
-Open **Layers** and drag the layer names to reorder what you see at the playhead. Right-click a video, photo or shape for **Set as background**. Double-click a video or image to crop it. Drop a video or photo onto a shape on the canvas to fill it. Pinch or use **Ctrl + mouse wheel** over the selected layer to resize it, over empty canvas to zoom the workspace, or over the timeline to zoom time.
+- Intel or AMD x64 Windows PC. Windows 11 recommended. Windows 10 build 17763 or newer may work but has not been verified across editions. No native ARM64, macOS or Linux build.
+- 8 GB RAM and an SSD recommended. Allow 1 GB for the download and app plus additional workspace for footage, temporary renders and exports.
+- At least 990 × 660 usable screen pixels after Windows scaling. 1366 × 768 or higher recommended.
+- Windows media codecs for preview, and microphone permission for voiceover recording. H.264 MP4 is a good starting format.
 
-## Make a webcam overlay
+## Make a video
 
-Place the background video on the main track. Drag your recording onto a visual track above it at the same time. Right-click the recording and choose **Place webcam in corner**. Drag the circle to move it and use a corner handle to resize. Use **Effects and filters** on either clip, or choose **Stickers** to add a shape, PNG or animated GIF.
+1. Import a clip or use a template. Drop video, photos and audio onto the timeline. Press **Space** to play and **S** to split. Projects support 20 tracks and up to four hours.
+2. Add voiceovers or overlapping soundtracks. Set volume, fades, mute and ducking. Use **Layers** to reorder images, video, shapes and text independently of timing.
+3. Double-click media for visual cropping. Drop a clip into a shape, add animated GIFs or place a circular webcam overlay. Use **Animate** for entrance and exit motion. Add transitions between scenes.
+4. Import SRT captions or type titles. Choose from 36 text looks, mix styles, and add typewriter, word or karaoke timing.
+5. Press **Ctrl+S** to save a **.dvideo** project. It references the original files. To import an older project, use **Open → Import legacy project** and save a new copy. DVideoEditor retains the previous local settings folder for fonts, preferences and recovery.
+6. Export MP4, MOV or WebM at 30 fps. Pick Low, Medium or High quality, up to 2560 × 1440 landscape, 1440 × 2560 portrait or 1440 × 1440 square.
 
-## Updates and troubleshooting
+## Build and test
 
-- **Update** — close Luma, extract the newer release into a fresh folder and reopen your project. Keep your projects and source videos outside the app folder.
-- **Missing files** — extract the whole ZIP again. Verify that `ffmpeg.exe` and `ffprobe.exe` are beside `Luma.exe`.
-- **Preview unavailable** — try an H.264 MP4. Windows preview support depends on the source codec.
-- **Windows blocks launch** — these builds are unsigned. Check the release source and ask your administrator for an approved build if application control blocks it. Keep Windows security protections enabled.
-- **Remove the app** — close Luma and remove only the extracted program folder after checking it contains no projects or videos.
+Use PowerShell 7 on Windows x64 with the .NET 10 SDK and Inno Setup 6.7.4. Run the following from a clean checkout. The script downloads pinned media tools and the corresponding FFmpeg source snapshot, checks hashes, publishes a self-contained build, creates an installer and ZIP, verifies the extracted files, runs the Windows regression suite and generates checksums. Allow network access for the initial build.
+
+```powershell
+./packaging/Build-Release.ps1
+```
+
+Use an empty `-OutputFolder` for repeat builds. For focused visual checks, run `./scripts/Test-R9.ps1 -AppFolder out/R10 -VisualOnly`. The suite includes the R10 update feed, branding, legacy import and project save checks. Release packaging is local and does not automatically upload files.
+
+## Source and notices
+
+This repository is public. No license has been selected for DVideoEditor. Third-party components retain their own licenses. See [third-party notices](packaging/THIRD-PARTY.md).
+
+[Report an issue](https://github.com/dhruv-bajaj/DVideoEditor/issues) with your Windows version, release number and steps to reproduce it. Remove personal information from screenshots and logs.

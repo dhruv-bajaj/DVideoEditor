@@ -22,7 +22,7 @@ static partial class Engine
         readonly TransformSpec box;
         readonly int width,height;
         readonly long first,stop;
-        readonly string name="LumaText-"+Guid.NewGuid().ToString("N");
+        readonly string name="DVideoEditorText-"+Guid.NewGuid().ToString("N");
 
         public TextInput(Clip c,int pw,int ph,int w,int h,long start,long end){
             clip=c;first=start;stop=end;

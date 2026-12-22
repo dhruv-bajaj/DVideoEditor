@@ -1,6 +1,7 @@
 param([string]$AppFolder="out/R8",[string]$FixtureFolder="out/r8test",[switch]$VisualOnly,[switch]$R9)
 $ErrorActionPreference="Stop"
 $bin=(Resolve-Path $AppFolder).Path
+$editorPath=if(Test-Path "$bin/DVideoEditor.exe"){"$bin/DVideoEditor.exe"}else{"$bin/Luma.exe"}
 $folder=(New-Item -ItemType Directory -Path $FixtureFolder -Force).FullName
 function Invoke-VisualTool([string[]]$Arguments){
     & "$bin/ffmpeg.exe" -v error -y @Arguments
@@ -13,7 +14,7 @@ if($R9){
     $mode="--r9-test"
     Invoke-VisualTool @("-f","lavfi","-i","color=c=red:s=400x400","-frames:v","1","$folder/sample.png")
 }
-$process=Start-Process -FilePath "$bin/Luma.exe" -WorkingDirectory $bin -ArgumentList $mode,('"'+$folder+'"') -WindowStyle Hidden -PassThru
+$process=Start-Process -FilePath $editorPath -WorkingDirectory $bin -ArgumentList $mode,('"'+$folder+'"') -WindowStyle Hidden -PassThru
 if(!$process.WaitForExit(90000)){$process.Kill();throw "Visual test timed out"}
 Get-Content "$folder/visuals.log"
 if($process.ExitCode -or !(Select-String -Path "$folder/visuals.log" -SimpleMatch "PASS webcam audio export" -Quiet)){throw "R8 checks incomplete"}

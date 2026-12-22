@@ -100,7 +100,7 @@ public partial class Editor
         if(doc.SchemaVersion is not (1 or 2 or 3 or 4 or 5 or 6 or 7 or 8 or 9) || doc.Media==null || doc.Timeline==null || doc.Name==null ||
            (doc.Width,doc.Height) is not ((1920,1080) or (1080,1920) or (1080,1080)) ||
            doc.Background==null || !System.Text.RegularExpressions.Regex.IsMatch(doc.Background,"^#[a-fA-F0-9]{6}$"))
-            throw new InvalidDataException("Unsupported or invalid Luma project.");
+            throw new InvalidDataException("Unsupported or invalid DVideoEditor project.");
         if(doc.SchemaVersion==1)doc=UpgradeSequence(doc);
         ValidateTracks(doc);
         return doc;
@@ -129,7 +129,7 @@ public partial class Editor
         return (media,timeline);
     }
     async Task<bool> CheckProjects(string folder){
-        var file=Path.Combine(folder,"roundtrip-"+Guid.NewGuid()+".luma");
+        var file=Path.Combine(folder,"roundtrip-"+Guid.NewGuid()+".dvideo");
         var doc=Snapshot();
         AtomicWrite(file,doc);
         var read=ReadProject(file);
@@ -180,7 +180,7 @@ public partial class Editor
         ProjectChanged();
         await Task.Delay(1100);
         if(!dirty || !File.Exists(recoveryPath) || ReadProject(recoveryPath).Name!=projectName)return false;
-        projectPath=Path.Combine(folder,"autosave-"+Guid.NewGuid()+".luma");
+        projectPath=Path.Combine(folder,"autosave-"+Guid.NewGuid()+".dvideo");
         diskVersion=File.GetLastWriteTimeUtc(projectPath);
         projectName="Saved test";
         ProjectChanged();
@@ -204,9 +204,9 @@ public partial class Editor
     void ForgetRecovery(){
         try{File.Delete(recoveryPath);}catch(Exception ex){Status.Text=ex.Message;}
     }
-    void InitProjects(){
+    void InitProjects(string? requestedProject){
         initializedProjects=true;
-        ProjectName.Text=projectName; Title=projectName+" — Luma Studio R9";
+        ProjectName.Text=projectName; Title=projectName+" — DVideoEditor R10";
         SaveState.Text="Not saved";
         autosave.Tick+=(_,_)=>{autosave.Stop();if(dirty)Persist(false);};
         Closing+=(_,args)=>{
@@ -216,6 +216,7 @@ public partial class Editor
         };
         Loaded+=async (_,_)=>{
             try{
+                if(requestedProject!=null){await OpenPath(requestedProject);return;}
                 if(!Directory.Exists(DataDir))return;
                 foreach(string item in Directory.GetFiles(DataDir,"*.recovery").OrderByDescending(File.GetLastWriteTimeUtc)){
                     var doc=ReadProject(item);
@@ -234,7 +235,7 @@ public partial class Editor
         };
     }
     void ProjectChanged(){
-        ProjectName.Text=projectName; Title=projectName+" — Luma Studio R9";
+        ProjectName.Text=projectName; Title=projectName+" — DVideoEditor R10";
         if(!initializedProjects)return;
         dirty=true;
         SaveState.Text="Unsaved changes";
@@ -270,11 +271,11 @@ public partial class Editor
         }
     }
     SaveFileDialog Destination(string name){
-        var d=new SaveFileDialog{Filter="Luma project|*.luma",DefaultExt=".luma",FileName=string.Concat(name.Select(c=>Path.GetInvalidFileNameChars().Contains(c)?'_':c))};
+        var d=new SaveFileDialog{Filter="DVideoEditor project|*.dvideo",DefaultExt=".dvideo",FileName=string.Concat(name.Select(c=>Path.GetInvalidFileNameChars().Contains(c)?'_':c))};
         d.FileOk+=(_,e)=>{
-            if(!d.FileName.EndsWith(".luma",StringComparison.OrdinalIgnoreCase)){
+            if(!d.FileName.EndsWith(".dvideo",StringComparison.OrdinalIgnoreCase)){
                 e.Cancel=true;
-                MessageBox.Show("Choose a filename ending in .luma.","Save project");
+                MessageBox.Show("Choose a filename ending in .dvideo.","Save project");
             }
         };
         return d;
@@ -311,7 +312,7 @@ public partial class Editor
         projectWidth=doc.Width;projectHeight=doc.Height;
         ApplyProject(media,timeline,doc.Tracks);
         UpdateStage();
-        ProjectName.Text=projectName; Title=projectName+" — Luma Studio R9";
+        ProjectName.Text=projectName; Title=projectName+" — DVideoEditor R10";
         dirty=false;
         SaveState.Text=path==null?"Not saved":"Saved";
         if(path!=null && !testing)try{TrackRecent(path);}catch(Exception ex){Status.Text=ex.Message;}
@@ -322,12 +323,14 @@ public partial class Editor
             Status.Text="Opening project…";
             var doc=ReadProject(path);
             var data=await ResolveProject(doc);
-            SetProject(doc,path,data.media,data.timeline);
-            Status.Text=data.media.Any(c=>c.Missing)?"Select missing media and choose Relink":"Project opened";
+            bool legacy=path.EndsWith(".luma",StringComparison.OrdinalIgnoreCase);
+            SetProject(doc,legacy?null:path,data.media,data.timeline);
+            Status.Text=legacy?"Imported legacy project. Press Ctrl+S to save a .dvideo copy.":
+                data.media.Any(c=>c.Missing)?"Select missing media and choose Relink":"Project opened";
         });
     }
     async void Open(object sender,RoutedEventArgs e){
-        var d=new OpenFileDialog{Filter="Luma project|*.luma"};
+        var d=new OpenFileDialog{Filter="DVideoEditor project|*.dvideo|Import legacy project|*.luma"};
         if(d.ShowDialog(this)==true)await OpenPath(d.FileName);
     }
     Window PanelDialog(string title,out StackPanel body,double width=420){
@@ -415,7 +418,7 @@ public partial class Editor
             if(string.Equals(path,projectPath,StringComparison.OrdinalIgnoreCase)){MessageBox.Show(dialog,"Open another project before deleting this one.");return;}
             if(MessageBox.Show(dialog,"Delete this project file permanently? Original media will be kept."+Environment.NewLine+path,"Delete project",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             try{
-                if(!path.EndsWith(".luma",StringComparison.OrdinalIgnoreCase))throw new InvalidDataException();
+                if(!path.EndsWith(".dvideo",StringComparison.OrdinalIgnoreCase))throw new InvalidDataException();
                 if(File.Exists(path)){ReadProject(path);File.Delete(path);}
                 TrackRecent(path,false);Refresh();
             }catch(Exception ex){MessageBox.Show(dialog,ex.Message);}

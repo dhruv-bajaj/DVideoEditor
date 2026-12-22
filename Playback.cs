@@ -306,7 +306,7 @@ public partial class Editor
         // Mirror the existing stage so the players keep their source and clock.
         var display = new Window
         {
-            Owner = this, Title = "Luma Studio • Preview", WindowStyle = WindowStyle.None,
+            Owner = this, Title = "DVideoEditor • Preview", WindowStyle = WindowStyle.None,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize,
             Background = Brushes.Black, ShowInTaskbar = false,
             Content = new Grid { Background = new VisualBrush(Stage) { Stretch = Stretch.Uniform } }

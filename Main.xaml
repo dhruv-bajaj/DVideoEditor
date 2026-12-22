@@ -1,4 +1,4 @@
-<Window x:Class="Luma.Editor" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Luma Studio" Icon="Luma.ico" Width="1360" Height="860" MinWidth="990" MinHeight="660" WindowStartupLocation="CenterScreen" Background="#101B23" Foreground="#ECF5FA" FontFamily="Segoe UI" FontSize="13" AllowDrop="True" Drop="Dropped" PreviewKeyDown="Keys">
+<Window x:Class="Luma.Editor" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="DVideoEditor" Icon="DVideoEditor.ico" Width="1360" Height="860" MinWidth="990" MinHeight="660" WindowStartupLocation="CenterScreen" Background="#101B23" Foreground="#ECF5FA" FontFamily="Segoe UI" FontSize="13" AllowDrop="True" Drop="Dropped" PreviewKeyDown="Keys">
 <Window.Resources>
  <SolidColorBrush x:Key="Mint" Color="#9CEFD5"/>
  <SolidColorBrush x:Key="Muted" Color="#A6BDCA"/>
@@ -21,11 +21,16 @@
  <Style TargetType="GridSplitter"><Setter Property="Background" Value="#324651"/><Setter Property="ShowsPreview" Value="True"/><Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{StaticResource Mint}"/></Trigger></Style.Triggers></Style>
 </Window.Resources>
 <DockPanel>
- <Border DockPanel.Dock="Bottom" Padding="14,5" Background="#101B23"><TextBlock x:Name="Status" Foreground="{StaticResource Muted}" Text="Ready" TextTrimming="CharacterEllipsis"/></Border>
+ <Border DockPanel.Dock="Bottom" Padding="14,3" Background="#101B23">
+  <DockPanel>
+   <Button DockPanel.Dock="Right" Click="CheckForUpdates" Content="Check for updates" ToolTip="Check GitHub for a new DVideoEditor release" FontSize="12" Margin="8,0,0,0" Padding="7,2" Foreground="{StaticResource Mint}" Background="Transparent" IsEnabled="{Binding IsEnabled,ElementName=Workspace}"/>
+   <TextBlock x:Name="Status" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Text="Ready" TextTrimming="CharacterEllipsis"/>
+  </DockPanel>
+ </Border>
  <DockPanel x:Name="Workspace">
   <Border DockPanel.Dock="Top" Padding="12,9" Background="#172934" BorderBrush="#304652" BorderThickness="0,0,0,1">
    <DockPanel>
-    <TextBlock Text="◩  Luma Studio" Foreground="{StaticResource Mint}" FontSize="18" FontWeight="Bold" VerticalAlignment="Center" Margin="3,0,20,0"/>
+    <Image Source="DVideoEditor.ico" Width="28" Height="28" Margin="0,0,5,0"/><TextBlock Text="DVideoEditor" Foreground="{StaticResource Mint}" FontSize="18" FontWeight="Bold" VerticalAlignment="Center" Margin="3,0,20,0"/>
     <Button Content="New" Click="NewProject"/><Button Content="Open" Click="Open"/><Button Content="Recent" Click="Recent"/>
     <Button Content="Save" Click="SaveNow"/><Button Content="Save as…" Click="Save"/>
     <Button DockPanel.Dock="Right" Content="Export  ↗" Style="{StaticResource Primary}" Click="Export" Padding="16,7" Margin="12,3,3,3"/>

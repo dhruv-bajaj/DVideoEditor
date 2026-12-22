@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
@@ -103,7 +103,8 @@ public partial class Editor : Window
         InstallTheme(app);
         int suite=args.Length==2?Array.IndexOf(new[]{"--r2-test","--r3-test","--r4-test","--r5-test","--r6-test","--r7-test"},args[0]):-1;
         bool visualTest=args.Length==2 && args[0] is "--r8-test" or "--r9-test";
-        var window=new Editor(visualTest || suite>=0 || (args.Length>0 && args[0]=="--preview-test"));
+        string? project=args.Length==1 && args[0].EndsWith(".dvideo",StringComparison.OrdinalIgnoreCase)?args[0]:null;
+        var window=new Editor(visualTest || suite>=0 || (args.Length>0 && args[0]=="--preview-test"),project);
         if(visualTest)window.Loaded+=async (_,_)=>await window.TestVisuals(args[1],args[0]=="--r9-test");
         if(suite>=0)window.Loaded+=async (_,_)=>await window.TestR3(args[1],suite>=2,suite>=3,suite>=4,suite>=5);
         if(args.Length==2 && args[0]=="--preview-test"){
@@ -121,7 +122,7 @@ public partial class Editor : Window
         }
         Environment.ExitCode=app.Run(window);
     }
-    public Editor(bool smoke=false)
+    public Editor(bool smoke=false,string? project=null)
     {
         testing=smoke;
         InitializeComponent();
@@ -133,7 +134,7 @@ public partial class Editor : Window
         SetupTimeline();
         SetupLibrary();
         UpdateStage();
-        if(!testing){InitProjects();InitExportJobs();}
+        if(!testing){InitProjects(project);InitExportJobs();}
 
     }
 
@@ -143,7 +144,7 @@ public partial class Editor : Window
         AllowDrop=false;
         Pause();
         try { await action(); }
-        catch(Exception ex){ if(testing)throw; Status.Text="Action failed"; MessageBox.Show(this,ex.Message,"Luma Studio"); }
+        catch(Exception ex){ if(testing)throw; Status.Text="Action failed"; MessageBox.Show(this,ex.Message,"DVideoEditor"); }
         finally { Workspace.IsEnabled=true; AllowDrop=true; }
     }
 
