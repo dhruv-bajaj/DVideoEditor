@@ -13,9 +13,91 @@ Edit video on a multitrack timeline, record voiceovers, animate subtitles and ex
 
 Both downloads include the .NET desktop runtime, FFmpeg and FFprobe. GitHub’s **Code → Download ZIP** contains the source code. Use the downloads above to run the app.
 
-[Product website](https://dhruv-bajaj.github.io/DVideoEditor/) · [System requirements](#system-requirements) · [R10.1 release notes](releases/R10.1.md) · [All releases](https://github.com/dhruv-bajaj/DVideoEditor/releases)
+[Product website](https://dhruv-bajaj.github.io/DVideoEditor/) · [Core features](#core-features) · [Shortcuts](#keyboard-and-mouse-shortcuts) · [System requirements](#system-requirements) · [Release notes](https://github.com/dhruv-bajaj/DVideoEditor/releases)
 
 ![DVideoEditor with a layered travel project](docs/editor.png)
+
+## Core features
+
+### Projects, templates and media
+
+- Start with a blank **16:9 landscape**, **9:16 portrait** or **1:1 square** canvas. Set the background color, resize the workspace panels or collapse them for more preview space.
+- Preview four editable templates. Create a project from a template or insert its scenes into an existing edit. Replace media placeholders and customize text, colors and timing.
+- Use **Resize** to preview another aspect ratio and save a separate copy. For example, turn a landscape edit into a portrait video while keeping the original project.
+- Drag video, audio, images and animated GIFs from File Explorer. Search by filename, filter by media type, switch between cards and lists, preview assets and reuse them across scenes.
+- Save local `.dvideo` projects, reopen recent edits, rename or duplicate projects, and import older `.luma` files. Autosave, crash recovery and up to 100 undo steps help protect your work.
+
+**Keep your original media.** Project files reference footage, photos and recordings on disk. If you move a file, use **Relink** in the media library to reconnect it without rebuilding your edits.
+
+### Multitrack timeline
+
+- Arrange up to **20 tracks** and **4 hours** of video, images, graphics and audio. Use **Scenes** to navigate the main track or insert a background scene.
+- Trim by dragging clip edges or enter precise start, duration and source in/out values. Split, duplicate, cut, copy, paste, delete and close gaps from the right-click menu.
+- Select a range, toggle individual clips or drag a selection box. Move clips together, assign color labels, lock clips and rename or reorder tracks.
+- Turn on **Snap** to align clips with nearby edges and the playhead. Use **Ripple** to shift later clips after edits, or ripple-delete a selection to close the gaps.
+- Set playback speed to 0.5×, 1×, 1.5× or 2×. Scrub the ruler, step through frames or check the result in full screen.
+
+### Canvas, layers and cropping
+
+- Move, resize and rotate objects directly in the preview. Set exact dimensions, position, rotation and opacity in **Layers**. Use aspect locks, alignment guides and safe areas for precise placement.
+- Drag a layer above or below another, bring it to the front, send it to the back, hide it or lock its position. Visual stacking is independent of clip timing and audio.
+- Double-click a photo or video to crop freely or use 16:9, 9:16, 1:1 or 4:3. Fit or fill the canvas, set a photo as the background or extend its duration to match the audio.
+- Create a picture-in-picture video with a circular webcam crop. Drop media onto a shape to frame it as a rounded rectangle, heart, star or another silhouette.
+- Add shapes, lines, 15 built-in stickers, PNG overlays and looping GIFs. Customize fill and outline colors on shapes and built-in stickers.
+
+### Transitions, motion and filters
+
+- Add **Dissolve, Fade, Slide, Wipe, Push, Zoom, Circle, Blur, Flash** or **Split** between adjacent videos and images. Choose duration, easing and supported directions or fade colors. Apply a transition to one cut or all eligible cuts.
+- Animate entrances and exits independently on video, photos, shapes, stickers and GIFs. Preview effects such as Pop, Bounce, Spin, Swing, Rise, Drop, Shake and Flip.
+- Combine nine filter presets with brightness, contrast, saturation, warmth, tint, sepia and blur adjustments. Compare with the original before applying.
+- Choose colors visually, sample a canvas pixel, enter RGB or hex values, adjust opacity or reuse recent and project colors.
+
+### Titles, subtitles and animated lyrics
+
+- Add titles and timed captions, import or export SRT subtitles, and edit individual cue text and timing.
+- Browse installed fonts, mark favorites or import TTF and OTF files. Start with 36 text presets, save custom styles and format individual words.
+- Combine outlines, gradients, hollow lettering, shadows, glow, depth, reflections, curves and letter spacing. Choose **Fit text**, **Full width** or **Layer** for backgrounds and adjust padding down to zero.
+- Animate a title as a whole, word by word or character by character. Add typewriter reveals, highlight karaoke lyrics with custom word timings, or loop effects such as float, pulse and flicker.
+- Copy and paste formatting, style a selection, or choose **Apply to all captions**. Each cue keeps its words, timing and position. Locked clips and locked or hidden tracks are skipped. One Undo restores the batch.
+
+### Audio and voiceovers
+
+- Record a WAV voiceover from the default Windows microphone at the playhead while playback is paused. You can also import existing narration.
+- Drop multiple audio files onto separate tracks and mix overlapping dialogue, music and sound effects in preview and export.
+- Use waveforms to line up audio. Detach sound from video, set clip volume and fades, mute clips or tracks, and solo a track to hear it in isolation.
+- Enable **Duck background music** to lower music to 25% while a foreground audio clip overlaps. Ducking follows clip timing, including pauses within the recording.
+
+### Local export
+
+Choose **Low**, **Medium** or **High** quality and **Project**, **Smaller** or **2K** resolution. Exports use SDR video at 30 fps and 48 kHz stereo audio.
+
+| Format | Video codec | Audio codec |
+| --- | --- | --- |
+| MP4 or MOV | H.264 | AAC |
+| WebM | VP9 | Opus |
+
+Maximum output is **2560 × 1440** landscape, **1440 × 2560** portrait or **1440 × 1440** square.
+
+Review estimated file size, available disk space, missing media and unfilled template slots before rendering. Choose **Keep editing** to continue working while a snapshot exports. Open **Export → History** to review the last 20 jobs or retry a previous snapshot with its original media.
+
+## Keyboard and mouse shortcuts
+
+| Action | Shortcut |
+| --- | --- |
+| Play or pause | Space |
+| Full-screen preview | F11 |
+| Step one frame with the timeline focused | Left or Right arrow |
+| Jump to the start or end | Home or End |
+| Split at the playhead | S |
+| Duplicate the selection | Ctrl+D |
+| Select a range on one track | Shift+click |
+| Add or remove individual clips | Ctrl+click |
+| Scroll along the timeline | Shift+wheel or horizontal scroll |
+| Zoom the timeline or canvas | Ctrl+wheel or pinch over the area |
+| Fit the full timeline | Shift+Z |
+| Copy or paste text formatting | Ctrl+Alt+C or Ctrl+Alt+V |
+| Save the project | Ctrl+S |
+| Undo or redo | Ctrl+Z or Ctrl+Y |
 
 ## Installation and updates
 
@@ -43,31 +125,6 @@ Get-FileHash .\DVideoEditor-Portable.zip -Algorithm SHA256
 - At least 990 × 660 usable screen pixels after Windows scaling. 1366 × 768 or higher recommended.
 - Windows media codecs for preview, and microphone permission for voiceover recording. H.264 MP4 is a good starting format.
 
-## Make a video
-
-1. Import a clip or use a template. Drop video, photos and audio onto the timeline. Press **Space** to play and **S** to split. Projects support 20 tracks and up to four hours.
-2. Add voiceovers or overlapping soundtracks. Set volume, fades, mute and ducking. Use **Layers** to reorder images, video, shapes and text independently of timing.
-3. Double-click media for visual cropping. Drop a clip into a shape, add animated GIFs or place a circular webcam overlay. Use **Animate** for entrance and exit motion. Add transitions between scenes.
-4. Import SRT captions or type titles. Choose from 36 text looks, mix styles, and add typewriter, word or karaoke timing.
-5. Press **Ctrl+S** to save a **.dvideo** project. It references the original files. To import an older project, use **Open → Import legacy project** and save a new copy. DVideoEditor retains the previous local settings folder for fonts, preferences and recovery.
-6. Export MP4, MOV or WebM at 30 fps. Pick Low, Medium or High quality, up to 2560 × 1440 landscape, 1440 × 2560 portrait or 1440 × 1440 square.
-
-## Style subtitles and navigate the timeline
-
-Select a subtitle and open **Styles and effects**. Choose **Fit text** for a tight background, **Full width** to span the caption box, or **Layer** to fill the entire box. Padding can go down to zero.
-
-Choose **Apply to all captions** to copy the style across editable caption tracks. Each cue keeps its words, timing and position. Locked clips and locked or hidden tracks are skipped. Press **Ctrl+Z** once to undo the batch.
-
-| Shortcut | Action |
-| --- | --- |
-| Shift+click | Select a range on one track |
-| Ctrl+click | Add or remove individual clips, including across tracks |
-| Shift+mouse wheel | Scroll horizontally along the timeline |
-| Ctrl+mouse wheel | Zoom the timeline under the pointer |
-| Shift+Z | Fit the project in the timeline |
-
-To style only the selected titles or captions, choose **Apply to selection**.
-
 ## Build and test
 
 Use PowerShell 7 on Windows x64 with the .NET 10 SDK and Inno Setup 6.7.4. Run the following from a clean checkout. The script downloads pinned media tools and the corresponding FFmpeg source snapshot, checks hashes, publishes a self-contained build, creates an installer and ZIP, verifies the extracted files, runs the Windows regression suite and generates checksums. Allow network access for the initial build.
@@ -76,7 +133,7 @@ Use PowerShell 7 on Windows x64 with the .NET 10 SDK and Inno Setup 6.7.4. Run t
 ./packaging/Build-Release.ps1
 ```
 
-Use an empty `-OutputFolder` for repeat builds. For focused visual checks, run `./scripts/Test-R9.ps1 -AppFolder out/R10.1 -VisualOnly`. The suite includes the R10 update feed, branding, legacy import and project save checks. Release packaging is local and does not automatically upload files.
+Use an empty `-OutputFolder` for repeat builds. For focused visual checks, run `./scripts/Test-R9.ps1 -AppFolder out/R10.1 -VisualOnly`. The full suite covers playback, timeline editing, captions, project recovery, update checks and media exports. Release packaging is local and does not automatically upload files.
 
 ## Source and notices
 
