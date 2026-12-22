@@ -2,7 +2,7 @@
 
 A native multitrack video editor for Windows x64. Edit on your PC, record narration, animate captions and export up to 2K. The installer and portable package include the .NET desktop runtime, FFmpeg and FFprobe.
 
-[Product website](https://dhruv-bajaj.github.io/DVideoEditor/) · [Download installer](https://github.com/dhruv-bajaj/DVideoEditor/releases/latest/download/DVideoEditor-Setup.exe) · [Download portable ZIP](https://github.com/dhruv-bajaj/DVideoEditor/releases/latest/download/DVideoEditor-Portable.zip) · [Release notes](releases/R10.md) · [All releases](https://github.com/dhruv-bajaj/DVideoEditor/releases)
+[Product website](https://dhruv-bajaj.github.io/DVideoEditor/) · [Download installer](https://github.com/dhruv-bajaj/DVideoEditor/releases/latest/download/DVideoEditor-Setup.exe) · [Download portable ZIP](https://github.com/dhruv-bajaj/DVideoEditor/releases/latest/download/DVideoEditor-Portable.zip) · [Release notes](releases/R10.1.md) · [All releases](https://github.com/dhruv-bajaj/DVideoEditor/releases)
 
 ![DVideoEditor with a layered travel project](docs/editor.png)
 
@@ -10,7 +10,7 @@ A native multitrack video editor for Windows x64. Edit on your PC, record narrat
 
 1. Choose the **installer** for a Start menu shortcut, optional desktop shortcut, .dvideo file registration and an uninstaller. The default installation is for the current Windows account. For a **portable** copy, extract the whole ZIP into a new folder and run `DVideoEditor.exe`.
 2. Both downloads are unsigned. Windows may display a publisher warning or block an unsigned build. Keep security protections enabled and contact your administrator if policy blocks installation. Before running the download, compare its SHA-256 hash with [SHA256SUMS.txt](https://github.com/dhruv-bajaj/DVideoEditor/releases/latest/download/SHA256SUMS.txt). A matching hash checks file integrity, not publisher identity.
-3. Keep the media and project files outside the app folder. In the editor choose **Check for updates** to check GitHub manually. Close DVideoEditor before installing a newer release. Portable users should extract updates into a fresh folder.
+3. Keep the media and project files outside the app folder. For R10, download R10.1 directly because the older update checker cannot read point releases. From R10.1 onward choose **Check for updates** to check GitHub manually. Close DVideoEditor before installing a newer release. Portable users should extract updates into a fresh folder.
 
 Run this from the download folder in PowerShell, substituting the ZIP filename if needed.
 
@@ -42,7 +42,7 @@ Use PowerShell 7 on Windows x64 with the .NET 10 SDK and Inno Setup 6.7.4. Run t
 ./packaging/Build-Release.ps1
 ```
 
-Use an empty `-OutputFolder` for repeat builds. For focused visual checks, run `./scripts/Test-R9.ps1 -AppFolder out/R10 -VisualOnly`. The suite includes the R10 update feed, branding, legacy import and project save checks. Release packaging is local and does not automatically upload files.
+Use an empty `-OutputFolder` for repeat builds. For focused visual checks, run `./scripts/Test-R9.ps1 -AppFolder out/R10.1 -VisualOnly`. The suite includes the R10 update feed, branding, legacy import and project save checks. Release packaging is local and does not automatically upload files.
 
 ## Source and notices
 

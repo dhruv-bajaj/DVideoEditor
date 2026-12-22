@@ -194,7 +194,11 @@ public partial class Editor
         Pause();Handles.Focus();
         dragAnchor=e.GetPosition(Handles);
         corner=Grip(dragAnchor);
-        if(corner<0)Pick(HitLayer(dragAnchor));
+        if(corner<0){
+            int hit=HitLayer(dragAnchor);
+            if(ExtendSelection(hit,Keyboard.Modifiers)){e.Handled=true;return;}
+            Pick(hit);
+        }
         if(Current is not Clip c || Locked(c) || !VisibleBox(c) || c.Kind=="Background")return;
         if(e.ClickCount==2 && c.Kind is "Text" or "Caption"){EditTitle();e.Handled=true;return;}
         if(c.PositionLocked)return;

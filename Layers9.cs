@@ -37,7 +37,7 @@ public partial class Editor
         layerBackground.Visibility=selected && Current!.Kind is "Video" or "Image" or "Shape"?Visibility.Visible:Visibility.Collapsed;
         layerBackground.IsEnabled=CanPosition();
         var list=StackOrder().ToList();
-        string key=Index+";"+string.Join("|",list.Select(i=>{
+        string key=string.Join(",",selection)+";"+Index+";"+string.Join("|",list.Select(i=>{
             var c=clips[i];
             return $"{i}:{c.Name}:{c.LayerHidden}:{c.PositionLocked}:{c.IsLocked}:{TrackBy(c.Track)}";
         }));
@@ -48,7 +48,7 @@ public partial class Editor
         foreach(var i in list){
             var c=clips[i];
             var track=TrackBy(c.Track);
-            var row=new DockPanel{Background=ColorOf(i==Index?"#295C60":"#10232E"),LastChildFill=true};
+            var row=new DockPanel{Background=ColorOf(selection.Contains(i)?"#295C60":"#10232E"),LastChildFill=true};
             var entry=new Border{Child=row,AllowDrop=true,BorderThickness=new(0,2,0,2),BorderBrush=Brushes.Transparent};
             layerRows.Children.Add(entry);
             void Control(string label,string tip,bool enabled,Action action){
@@ -68,7 +68,7 @@ public partial class Editor
             name.MouseLeftButtonDown+=(_,e)=>{start=e.GetPosition(name);name.CaptureMouse();e.Handled=true;};
             name.MouseLeftButtonUp+=(_,e)=>{
                 if(!start.HasValue)return;
-                start=null;name.ReleaseMouseCapture();Pick(i);e.Handled=true;
+                start=null;name.ReleaseMouseCapture();if(!ExtendSelection(i,Keyboard.Modifiers))Pick(i);e.Handled=true;
             };
             name.LostMouseCapture+=(_,_)=>start=null;
             name.MouseMove+=(_,e)=>{

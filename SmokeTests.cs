@@ -1,9 +1,10 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Controls;
 using System.Windows.Media.Imaging;
 
 namespace Luma;
@@ -17,9 +18,20 @@ public partial class Editor
             int lane=NewTrack(true);
             await LoadVideos([Path.Combine(folder,file)],lane,0,true);
             await LoadVideos([Path.Combine(folder,"clip.mp4")],0,0,true);
+            if(file=="voice.mp3"){
+                var saved=Path.Combine(folder,"paused.dvideo");
+                AtomicWrite(saved,Snapshot());
+                await OpenPath(saved);
+                check(Status.Text=="Project opened","reopen video with narration");
+            }
             var audio=layers[lane];
             var video=layers[0];
             check(clips.Count==2 && audio.Clip.Kind=="Audio" && video.Clip.Kind=="Video","separate tracks "+file);
+            for(int n=0;n<100 && (audio.Opening || video.Opening);n++)await Task.Delay(30);
+            await Task.Delay(250);
+            check(!playing && cursor==0 && !audio.Opening && !video.Opening &&
+                  audio.AudioPlayer!.IsMuted && video.Player!.IsMuted && audio.AudioPlayer.Position.TotalSeconds<.08,
+                  "silent paused import or reopen "+file);
             PlayButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
             for(int i=0;i<100 && cursor<.6;i++)await Task.Delay(50);
             check(playing && cursor>=.6 && !video.Failed && video.Running && video.Player!.Position.TotalSeconds>.05,
@@ -216,6 +228,58 @@ public partial class Editor
             ModifyCurrent(Current! with{StyleOverride=true});
             StyleCaptions(BaseCaption with{Color="#FABE21"});
             Check(clips[3].Art?.Color=="#FFFFFF" && clips[4].Art?.Color=="#FABE21","caption style overrides");
+            var beforeStyles=clips.ToArray();
+            ExtendSelection(6,System.Windows.Input.ModifierKeys.Shift);
+            ExtendSelection(5,System.Windows.Input.ModifierKeys.Control);
+            Check(selection.SetEquals([3,4,6]),"Shift range and Ctrl toggle");
+            var shared=BaseCaption with{PadX=0,PadY=0,Color="#ABCDEF"};
+            ApplyTextStyle(shared);
+            Check(selection.All(i=>clips[i].Art!.Color==shared.Color) && clips[5]==beforeStyles[5],"style selection only");
+            Undo(this,e);
+            Check(clips.SequenceEqual(beforeStyles),"single undo for formatting");
+            Pick(3);
+            ApplyTextStyle(shared,true);
+            Check(CuesFor(lane).All(c=>!c.StyleOverride && c.Art==shared with{Text=c.Art!.Text}) &&
+                clips.Zip(beforeStyles).All(pair=>pair.First.Art?.Text==pair.Second.Art?.Text &&
+                    pair.First.At==pair.Second.At && pair.First.Length==pair.Second.Length && pair.First.Box==pair.Second.Box),
+                "all captions including overrides retain words, timing and position");
+            Rect BackgroundBounds(ArtSpec art){
+                var root=(System.Windows.Controls.Grid)Artwork.Create(clips[3] with{Art=art with{Text="Line one\nTwo"}},new TransformSpec(0,0,800,300));
+                return root.Children[0].Clip.Bounds;
+            }
+            var tight=BackgroundBounds(shared);
+            var padded=BackgroundBounds(shared with{PadX=10,PadY=4});
+            var wide=BackgroundBounds(shared with{BackgroundFit="Full width"});
+            Check(tight.Width>0 && tight.Width<500 && Math.Abs(padded.Width-tight.Width-20)<.01 &&
+                Math.Abs(padded.Height-tight.Height-8)<.01 && wide.Width==800 && wide.Height==tight.Height,"fit, padding and full width");
+            Undo(this,e);
+            Check(clips.SequenceEqual(beforeStyles),"undo all captions including overrides");
+            static System.Collections.Generic.IEnumerable<DependencyObject> Descendants(DependencyObject root){
+                foreach(var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>()){
+                    yield return child;
+                    foreach(var nested in Descendants(child))yield return nested;
+                }
+            }
+            var picker=TitlePanel.Children.OfType<DockPanel>().Last().Children.OfType<Button>().Single();
+            var choose=Dispatcher.InvokeAsync(()=>{
+                var popup=OwnedWindows.Cast<Window>().First(w=>w.IsVisible);
+                try{
+                    var controls=Descendants(popup).ToList();
+                    controls.OfType<TextBox>().First(b=>Equals(b.ToolTip,"Hex")).Text="#1278AB";
+                    controls.OfType<Button>().First(b=>b.IsDefault).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                }finally{if(popup.IsVisible)popup.Close();}
+            },System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            picker.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await choose;
+            Check(Current?.Art?.Background=="#1278AB","one color confirmation updates inspector and project");
+            Undo(this,e);
+            Zoom.Value=2;UpdateLayout();
+            var screen=Rail.PointToScreen(new Point(40,40));
+            bool handled=false;
+            ZoomMessage(IntPtr.Zero,0x20E,new IntPtr(120<<16),new IntPtr(((int)screen.Y<<16)|((int)screen.X&65535)),ref handled);
+            UpdateLayout();
+            Check(handled && Rail.HorizontalOffset>0,"native horizontal timeline scroll");
+            Zoom.Value=0;Rail.ScrollToLeftEnd();
             Check(await CheckProjects(folder),"R3 text shapes and captions survive reopen");
             var media=picture with{At=0,End=2,Track=1,Box=new TransformSpec(1410,50,340,290,18,.85,true,.1,.1,.8,.8)};
             var plate=clips[1] with{Track=2,End=2};

@@ -85,7 +85,7 @@ public partial class Editor
         SaveFontChoices();
     }
     void BrowseFonts(){
-        if(!CanEdit() || Current is not Clip {Art:ArtSpec a} c || c.Kind is not ("Text" or "Caption"))return;
+        if(!CanEdit(false) || !TextSelection || Current is not Clip {Art:ArtSpec a} c || c.Kind is not ("Text" or "Caption"))return;
         var dialog=PanelDialog("Browse fonts",out var body,630);
         var prefs=FontChoices();
         var head=new DockPanel();
@@ -146,7 +146,8 @@ public partial class Editor
         Populate(a.FontFamily);dialog.Loaded+=(_,_)=>search.Focus();
         if(dialog.ShowDialog()==true && list.SelectedItem is ListBoxItem {Tag:string picked}){
             RecentFont(picked);
-            if(picked!=a.FontFamily)ChangeStyle(old=>old with{FontFamily=picked});
+            if(selection.Count>1)EditGroup(item=>item with{Art=item.Art! with{FontFamily=picked},StyleOverride=item.Kind=="Caption"});
+            else if(picked!=a.FontFamily)ChangeStyle(old=>old with{FontFamily=picked});
         }
     }
 }

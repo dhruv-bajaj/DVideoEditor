@@ -76,6 +76,16 @@ public partial class Editor
     [DllImport("user32.dll")]static extern bool CloseGestureInfoHandle(IntPtr input);
     double padDistance;
     IntPtr ZoomMessage(IntPtr hwnd,int msg,IntPtr wp,IntPtr lp,ref bool handled){
+        // WM_MOUSEHWHEEL is not routed through WPF's vertical MouseWheel event.
+        if(msg==0x20E && Workspace.IsEnabled && !pinch){
+            long xy=lp.ToInt64();
+            var point=PointFromScreen(new Point((short)xy,(short)(xy>>16)));
+            if(Over(Rail,point) && Rail.ScrollableWidth>0){
+                Rail.ScrollToHorizontalOffset(Rail.HorizontalOffset+(short)(wp.ToInt64()>>16));
+                handled=true;
+            }
+            return IntPtr.Zero;
+        }
         if(msg!=0x119 || pinch || !Workspace.IsEnabled)return IntPtr.Zero;
         var info=new GestureInfo{Size=(uint)Marshal.SizeOf<GestureInfo>()};
         if(!GetGestureInfo(lp,ref info) || info.Id!=3)return IntPtr.Zero;

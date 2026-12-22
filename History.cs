@@ -75,7 +75,7 @@ public partial class Editor
         Stage.Height=projectHeight;
         Stage.Background=ColorOf(background);
         ProjectName.Text=projectName;
-        Title=$"{projectName} — DVideoEditor R10";
+        Title=$"{projectName} — DVideoEditor R{InstalledRelease}";
         SizeStage();
         DrawLane();
     }

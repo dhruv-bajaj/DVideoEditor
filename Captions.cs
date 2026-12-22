@@ -15,7 +15,7 @@ public partial class Editor
 {
     record Subtitle(int Number,double At,double End,string Text);
     static readonly UTF8Encoding CaptionEncoding=new(false,true);
-    static readonly ArtSpec BaseCaption=new(FontSize:46,Bold:true,Background:"#B0000000");
+    static readonly ArtSpec BaseCaption=new(FontSize:46,Bold:true,Background:"#B0000000",BackgroundFit:"Fit text");
     static string SrtTime(double seconds){
         long ms=(long)Math.Round(seconds*1000);
         return $"{ms/3600000:00}:{ms/60000%60:00}:{ms/1000%60:00},{ms%1000:000}";
@@ -226,6 +226,15 @@ public partial class Editor
             if(CueIndex()<0)throw new InvalidOperationException("Save or select a cue first.");
             Select(CueIndex());dialog.DialogResult=true;
         });
+        ActionButton(buttons,"Apply style to all captions",()=>{
+            if(CueIndex()<0 || Current?.Art is not {} style)
+                throw new InvalidOperationException("Save or select a cue first.");
+            if(Locked(Current) || TrackBy(Current.Track).Hidden)
+                throw new InvalidOperationException("Unlock and show this caption first.");
+            ApplyTextStyle(style,true);
+            custom.IsChecked=Current.StyleOverride;
+            note.Text=Status.Text;
+        });
         ActionButton(buttons,"Delete",()=>{
             if(CueIndex()<0)return;
             int i=CueIndex();var c=clips[i];
@@ -235,6 +244,6 @@ public partial class Editor
         });
         AddAction(buttons,"Close",()=>dialog.DialogResult=false).IsCancel=true;
         FillTracks(Current?.Track,Index);
-        if(dialog.ShowDialog()==true){ShowStyle(this,new RoutedEventArgs());EditTitle();}
+        if(dialog.ShowDialog()==true){ShowStyle(this,new RoutedEventArgs());StyleGallery();}
     }
 }

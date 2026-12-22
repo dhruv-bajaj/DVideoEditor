@@ -119,6 +119,11 @@ public partial class Editor
         var c=clips[hit];
         var group=selection.Select(i=>clips[i]).ToList();
         bool one=group.Count==1,edit=!group.Any(Locked);
+        if(!one && TextSelection){
+            Add("Styles and effects…","",StyleGallery,edit);
+            Add("Font and style…","",()=>ShowStyle(this,e),edit);
+            Line();
+        }
         if(one){
             bool position=edit && !c.PositionLocked && !TrackBy(c.Track).Hidden;
             if(c.Kind is "Image" or "Video"){
@@ -251,7 +256,7 @@ public partial class Editor
         Row("Start or end","Home / End");Row("Fullscreen","F11");
         Row("Split at playhead","S");Row("Duplicate","Ctrl + D");Row("Cut, copy, paste","Ctrl + X / C / V");
         Row("Remove","Delete");Row("Ripple delete","Shift + Delete");Row("Select all or deselect","Ctrl + A / Esc");
-        Row("Extend selection","Shift + click or drag");Row("Lock or unlock clips","Ctrl + L");
+        Row("Extend selection","Shift + click for range, Ctrl + click to toggle");Row("Lock or unlock clips","Ctrl + L");
         Row("Mute or unmute","M");Row("Detach audio","Ctrl + Shift + D");Row("Speed","Ctrl + R");
         Row("Transition after clip","Ctrl + T");Row("Raise or lower","Ctrl + ] / [");
         Row("Move to front or back","Ctrl + Shift + ] / [");

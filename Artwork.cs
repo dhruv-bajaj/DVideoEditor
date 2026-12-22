@@ -10,7 +10,8 @@ namespace Luma;
 public sealed record ArtSpec(string Text="",string FontFamily="Segoe UI",double FontSize=72,
     bool Bold=false,bool Italic=false,string Color="#FFFFFF",string Background="#00000000",
     string Align="Center",string Shape="Rectangle",string Stroke="#00000000",
-    double StrokeWidth=0,double LineHeight=1.2,bool Underline=false,TextEffects? Effects=null,string Rich="");
+    double StrokeWidth=0,double LineHeight=1.2,bool Underline=false,TextEffects? Effects=null,string Rich="",
+    string BackgroundFit="Layer",double PadX=12,double PadY=6);
 
 public static partial class Artwork
 {

@@ -1,9 +1,9 @@
 # Compile the self-contained publish folder using Inno Setup 6.7.4 or newer.
 [CmdletBinding()]
 param(
-    [string]$AppFolder = "$PSScriptRoot/../out/R10",
+    [string]$AppFolder = "$PSScriptRoot/../out/R10.1",
     [string]$OutputFolder = "$PSScriptRoot/../out",
-    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '10.0.0',
+    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '10.1.0',
     [string]$IconPath = "$PSScriptRoot/../DVideoEditor.ico",
     [string]$Compiler
 )

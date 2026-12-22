@@ -5,6 +5,7 @@ $ErrorActionPreference='Stop'
 $root=(Resolve-Path "$PSScriptRoot/..").Path
 $version=([xml](Get-Content "$root/DVideoEditor.csproj" -Raw)).Project.PropertyGroup.Version
 $tag='R'+([version]$version).Major
+if(([version]$version).Minor){$tag+='.'+([version]$version).Minor}
 if(!$OutputFolder){$OutputFolder="$root/out"}
 $dist=(New-Item -ItemType Directory -Force -Path $OutputFolder).FullName
 $app="$dist/$tag"

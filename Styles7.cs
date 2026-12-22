@@ -67,7 +67,7 @@ public partial class Editor
     }
 
     void StyleGallery(){
-        if(!CanEdit() || Current is not Clip {Kind:"Text" or "Caption",Art:ArtSpec original} clip)return;
+        if(!CanEdit(false) || !TextSelection || Current is not Clip {Kind:"Text" or "Caption",Art:ArtSpec original} clip)return;
         var dialog=PanelDialog("Text styles and effects",out var body,828);
         var main=new Grid{Height=Math.Clamp(SystemParameters.WorkArea.Height-230,320,490)};
         main.ColumnDefinitions.Add(new(){Width=new(365)});
@@ -104,7 +104,9 @@ public partial class Editor
             foreach(var look in saved.Concat(catalog).Where(t=>t?.Style!=null && t.Name!=null && t.Name.Contains(search.Text.Trim(),StringComparison.OrdinalIgnoreCase))){
                 var sample=look.Style with{Text=look.Name,FontSize=Math.Clamp(195d/Math.Max(1,look.Name.Length),10,20),Align="Center",Rich=""};
                 var button=AddAction(tiles,"",()=>{
-                    draft=look.Style with{Text=original.Text,FontSize=original.FontSize,Align=original.Align,Rich=original.Rich};
+                    var preset=saved.Contains(look)?look.Style:
+                        look.Style with{BackgroundFit=draft.BackgroundFit,PadX=draft.PadX,PadY=draft.PadY};
+                    draft=preset with{Text=original.Text,FontSize=original.FontSize,Align=original.Align,Rich=original.Rich};
                     fx=draft.Effects??new();BuildTools();Paint();
                 });
                 button.ToolTip=look.Name;
@@ -143,46 +145,59 @@ public partial class Editor
                 slider.ValueChanged+=(_,_)=>{set(slider.Value);txt.Text=$"{title}   {slider.Value:0.##}";Paint();};
                 row.Children.Add(txt);row.Children.Add(slider);
             }
-            var rich=Group("Format selected words");
-            rich.Children.Add(new TextBlock{Text="Select part of your text below. Later formats override earlier ones.",TextWrapping=TextWrapping.Wrap,Margin=new(4)});
-            var words=new TextBox{Text=original.Text,IsReadOnly=true,IsReadOnlyCaretVisible=true,TextWrapping=TextWrapping.Wrap,
-                MaxHeight=86,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,IsInactiveSelectionHighlightEnabled=true,Margin=new(3)};
-            rich.Children.Add(words);
-            var font=new ComboBox{ItemsSource=Artwork.FontsAvailable,SelectedItem=Artwork.Resolve(draft.FontFamily),Margin=new(3)};
-            rich.Children.Add(font);
-            var flags=new WrapPanel();rich.Children.Add(flags);
-            CheckBox Flag(string label,bool state){
-                var cb=new CheckBox{Content=label,IsChecked=state,Margin=new(5)};
-                flags.Children.Add(cb);return cb;
-            }
-            var bold=Flag("Bold",draft.Bold);var italic=Flag("Italic",draft.Italic);var underline=Flag("Underline",draft.Underline);
-            string color=draft.Color;
-            Chip(flags,"Ink",color,x=>color=x);
-            double spanSize=100;
-            Slide(rich,"Size %",100,250,x=>spanSize=x,50);
-            var applyRow=new WrapPanel();
-            rich.Children.Add(applyRow);
-            AddAction(applyRow,"Format selection",()=>{
-                if(words.SelectionLength==0){words.Focus();return;}
-                // WPF may expose a CRLF pair for a single newline stored in a caption.
-                int SourceOffset(int position){
-                    var visible=words.Text.AsSpan(0,position);
-                    int source=0;
-                    for(int i=0;i<visible.Length && source<original.Text.Length;i++){
-                        if(visible[i]=='\r' && i+1<visible.Length && visible[i+1]=='\n')i++;
-                        if(original.Text[source]=='\r' && source+1<original.Text.Length && original.Text[source+1]=='\n')source++;
-                        source++;
-                    }
-                    return source;
+            tools.Children.Add(new TextBlock{Text="Background size",Margin=new(4,6,4,2)});
+            var fit=new ComboBox{ItemsSource=FitModes,SelectedItem=draft.BackgroundFit,Margin=new(3)};
+            tools.Children.Add(fit);
+            fit.SelectionChanged+=(_,_)=>{
+                draft=draft with{BackgroundFit=(string)fit.SelectedItem};
+                BuildTools();Paint();
+            };
+            if(draft.BackgroundFit=="Fit text")
+                Slide(tools,"Side padding (px)",draft.PadX,512,x=>draft=draft with{PadX=x});
+            if(draft.BackgroundFit!="Layer")
+                Slide(tools,"Vertical padding (px)",draft.PadY,512,x=>draft=draft with{PadY=x});
+            if(selection.Count==1){
+                var rich=Group("Format selected words");
+                rich.Children.Add(new TextBlock{Text="Select part of your text below. Later formats override earlier ones.",TextWrapping=TextWrapping.Wrap,Margin=new(4)});
+                var words=new TextBox{Text=original.Text,IsReadOnly=true,IsReadOnlyCaretVisible=true,TextWrapping=TextWrapping.Wrap,
+                    MaxHeight=86,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,IsInactiveSelectionHighlightEnabled=true,Margin=new(3)};
+                rich.Children.Add(words);
+                var font=new ComboBox{ItemsSource=Artwork.FontsAvailable,SelectedItem=Artwork.Resolve(draft.FontFamily),Margin=new(3)};
+                rich.Children.Add(font);
+                var flags=new WrapPanel();rich.Children.Add(flags);
+                CheckBox Flag(string label,bool state){
+                    var cb=new CheckBox{Content=label,IsChecked=state,Margin=new(5)};
+                    flags.Children.Add(cb);return cb;
                 }
-                int first=SourceOffset(words.SelectionStart);
-                int end=SourceOffset(words.SelectionStart+words.SelectionLength);
-                var r=new SpanStyle(first,end-first,color,(string)font.SelectedItem,spanSize/100,
-                    bold.IsChecked==true,italic.IsChecked==true,underline.IsChecked==true);
-                var runs=Artwork.ReadSpans(draft.Rich).Where(x=>x.Start<r.Start || x.Start+x.Length>r.Start+r.Length).Append(r);
-                draft=draft with{Rich=JsonSerializer.Serialize(runs)};Paint();
-            });
-            AddAction(applyRow,"Clear all ranges",()=>{draft=draft with{Rich=""};Paint();});
+                var bold=Flag("Bold",draft.Bold);var italic=Flag("Italic",draft.Italic);var underline=Flag("Underline",draft.Underline);
+                string color=draft.Color;
+                Chip(flags,"Ink",color,x=>color=x);
+                double spanSize=100;
+                Slide(rich,"Size %",100,250,x=>spanSize=x,50);
+                var applyRow=new WrapPanel();
+                rich.Children.Add(applyRow);
+                AddAction(applyRow,"Format selection",()=>{
+                    if(words.SelectionLength==0){words.Focus();return;}
+                    // WPF may expose a CRLF pair for a single newline stored in a caption.
+                    int SourceOffset(int position){
+                        var visible=words.Text.AsSpan(0,position);
+                        int source=0;
+                        for(int i=0;i<visible.Length && source<original.Text.Length;i++){
+                            if(visible[i]=='\r' && i+1<visible.Length && visible[i+1]=='\n')i++;
+                            if(original.Text[source]=='\r' && source+1<original.Text.Length && original.Text[source+1]=='\n')source++;
+                            source++;
+                        }
+                        return source;
+                    }
+                    int first=SourceOffset(words.SelectionStart);
+                    int end=SourceOffset(words.SelectionStart+words.SelectionLength);
+                    var r=new SpanStyle(first,end-first,color,(string)font.SelectedItem,spanSize/100,
+                        bold.IsChecked==true,italic.IsChecked==true,underline.IsChecked==true);
+                    var runs=Artwork.ReadSpans(draft.Rich).Where(x=>x.Start<r.Start || x.Start+x.Length>r.Start+r.Length).Append(r);
+                    draft=draft with{Rich=JsonSerializer.Serialize(runs)};Paint();
+                });
+                AddAction(applyRow,"Clear all ranges",()=>{draft=draft with{Rich=""};Paint();});
+            }
             var outline=Group("Outline and hollow");
             Chip(outline,"Outline",fx.Outline,x=>fx=fx with{Outline=x});
             Slide(outline,"Thickness",fx.Width,20,x=>fx=fx with{Width=x});
@@ -210,7 +225,7 @@ public partial class Editor
                 Slide(curve,"Letter spacing",fx.Tracking,35,x=>fx=fx with{Tracking=x},-10);
                 Slide(curve,"Curve",fx.Curve,100,x=>fx=fx with{Curve=x},-100);
             }else curve.Children.Add(new TextBlock{Text="Curve and tracking support up to 256 characters."});
-            Slide(curve,"Side padding",fx.Padding,90,x=>fx=fx with{Padding=x});
+            Slide(curve,"Text inset",fx.Padding,90,x=>fx=fx with{Padding=x});
             Slide(curve,"Corner radius",fx.Corners,100,x=>fx=fx with{Corners=x});
         }
         var actions=new WrapPanel{Margin=new(0,10,0,0)};
@@ -224,11 +239,15 @@ public partial class Editor
             catch(Exception ex){MessageBox.Show(dialog,ex.Message,"Save failed");}
         });
         AddAction(actions,"Revert",()=>{draft=original;fx=original.Effects??new();BuildTools();Paint();});
-        AddAction(actions,"Apply",()=>dialog.DialogResult=true).Style=(Style)FindResource("Primary");
+        bool all=false;
+        AddAction(actions,AllStyleLabel,()=>{all=true;dialog.DialogResult=true;});
+        AddAction(actions,selection.Count>1?"Apply to selection":"Apply",()=>dialog.DialogResult=true).Style=(Style)FindResource("Primary");
         AddAction(actions,"Cancel",()=>dialog.DialogResult=false).IsCancel=true;
         search.TextChanged+=(_,_)=>Rebuild();
         Rebuild();BuildTools();Paint();
-        if(dialog.ShowDialog()==true && draft!=original)
-            ModifyCurrent(clip with{Art=draft,StyleOverride=clip.Kind=="Caption" || clip.StyleOverride});
+        if(dialog.ShowDialog()==true){
+            if(all || selection.Count>1)ApplyTextStyle(draft,all);
+            else if(draft!=original)ModifyCurrent(clip with{Art=draft,StyleOverride=clip.Kind=="Caption" || clip.StyleOverride});
+        }
     }
 }

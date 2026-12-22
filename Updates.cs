@@ -1,7 +1,6 @@
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Globalization;
 using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
@@ -20,9 +19,11 @@ public partial class Editor
     static readonly HttpClient updateClient=new(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false}){
         Timeout=TimeSpan.FromSeconds(12),MaxResponseContentBufferSize=1024*1024
     };
-    static int InstalledRelease=>typeof(Editor).Assembly.GetName().Version!.Major;
+    static Version InstalledRelease{
+        get{var v=typeof(Editor).Assembly.GetName().Version!;return new(v.Major,v.Minor);}
+    }
     // Only use release numbers and the presence of known filenames. Never launch a URL supplied by the response.
-    sealed record ReleaseInfo(int Number,bool Installer,bool Portable);
+    sealed record ReleaseInfo(Version Number,bool Installer,bool Portable);
     static ReleaseInfo ReadRelease(string json){
         using var data=JsonDocument.Parse(json);
         var item=data.RootElement;
@@ -31,7 +32,8 @@ public partial class Editor
            !item.TryGetProperty("prerelease",out var preview) || preview.ValueKind!=JsonValueKind.False ||
            !item.TryGetProperty("tag_name",out var name) || name.ValueKind!=JsonValueKind.String ||
            name.GetString() is not {Length:>=2} tag || tag[0]!='R' ||
-           !int.TryParse(tag.AsSpan(1),NumberStyles.None,CultureInfo.InvariantCulture,out int number) || number<1 ||
+           !System.Text.RegularExpressions.Regex.IsMatch(tag,@"^R[1-9][0-9]*(\.[0-9]+)?\z") ||
+           !Version.TryParse(tag[1..]+(tag.Contains('.')?"":".0"),out var number) ||
            !item.TryGetProperty("assets",out var assets) || assets.ValueKind!=JsonValueKind.Array)
             throw new JsonException();
         bool Published(string file)=>assets.EnumerateArray().Any(a=>a.ValueKind==JsonValueKind.Object &&
@@ -42,7 +44,8 @@ public partial class Editor
 
     static bool CheckUpdates10(){
         const string sample="""{"tag_name":"R11","draft":false,"prerelease":false,"assets":[{"name":"DVideoEditor-Setup.exe","state":"uploaded"},{"name":"DVideoEditor-Portable.zip","state":"new"}]}""";
-        if(ReadRelease(sample)!=new ReleaseInfo(11,true,false) || ReadRelease(sample.Replace("R11","R9")).Number>=10)return false;
+        if(ReadRelease(sample)!=new ReleaseInfo(new(11,0),true,false) || ReadRelease(sample.Replace("R11","R9")).Number>=new Version(10,0) ||
+           ReadRelease(sample.Replace("R11","R10.10")).Number<=new Version(10,9))return false;
         foreach(var bad in new[]{sample.Replace("R11","R11-beta"),sample.Replace("false","true"),"{}", "invalid"}){
             try{ReadRelease(bad);return false;}catch(JsonException){}
         }
@@ -78,7 +81,7 @@ public partial class Editor
         dialog.Loaded+=async (_,_)=>{
             try{
                 using var request=new HttpRequestMessage(HttpMethod.Get,UpdateFeed);
-                request.Headers.UserAgent.ParseAdd($"DVideoEditor/{InstalledRelease}.0");
+                request.Headers.UserAgent.ParseAdd($"DVideoEditor/{InstalledRelease}");
                 using var response=await updateClient.SendAsync(request,cancel.Token);
                 response.EnsureSuccessStatusCode();
                 var release=ReadRelease(await response.Content.ReadAsStringAsync(cancel.Token));

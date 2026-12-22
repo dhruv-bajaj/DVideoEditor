@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -93,7 +93,7 @@ public partial class Editor
             b.Click+=(_,_)=>TrackMenu(track,b);
             Labels.Children.Add(b);Canvas.SetTop(b,y-top);
             Put(new Border{Width=Rail.ViewportWidth+20,Height=Row-4,Background=ColorOf(track.Id<0?"#1E393F":"#203643"),
-                ToolTip="Drag to select clips  ·  Shift to extend selection  ·  Right-click for options",CornerRadius=new(6)},Math.Max(Pad,left-10),y+2);
+                ToolTip="Drag to select clips  ·  Shift for range  ·  Ctrl to toggle  ·  Right-click for options",CornerRadius=new(6)},Math.Max(Pad,left-10),y+2);
             if(!TimelineIndex.Has(track.Id))
                 Put(new TextBlock{Foreground=ColorOf("#AEC6D0"),Text=track.Id<0?"Drop audio here":track.Id==0?"Import media or drop a clip here":"Drop a video or image here"},left+24,y+18);
         }
@@ -203,6 +203,33 @@ public partial class Editor
         }
         return ActionMode.Move;
     }
+    Clip? rangeAnchor;
+    bool ExtendSelection(int i,ModifierKeys keys){
+        if(i<0 || (keys & (ModifierKeys.Shift|ModifierKeys.Control))==0)return false;
+        Pause();
+        bool ctrl=keys.HasFlag(ModifierKeys.Control);
+        if(keys.HasFlag(ModifierKeys.Shift) && Current is {} current){
+            var anchor=rangeAnchor!=null && selection.Any(k=>ReferenceEquals(clips[k],rangeAnchor))?rangeAnchor:current;
+            rangeAnchor=anchor;
+            var hit=clips[i];
+            if(anchor.Track==hit.Track){
+                if(!ctrl)selection.Clear();
+                double from=Math.Min(anchor.At,hit.At),to=Math.Max(anchor.At,hit.At);
+                for(int j=0;j<clips.Count;j++){
+                    var item=clips[j];
+                    if(item.Track==hit.Track && item.At>=from && item.At<=to &&
+                       (anchor.Kind is not ("Text" or "Caption") || hit.Kind is not ("Text" or "Caption") ||
+                        item.Kind is "Text" or "Caption"))selection.Add(j);
+                }
+            }else selection.Add(i);
+        }else{
+            rangeAnchor=null;
+            if(!selection.Add(i))selection.Remove(i);
+        }
+        Index=selection.Contains(i)?i:selection.FirstOrDefault(-1);
+        DrawLane();UpdateInspector();UpdateCanvasTools();
+        return true;
+    }
     void BeginDrag(object sender,MouseButtonEventArgs e){
         Keyboard.Focus(Rail);
         Pause();
@@ -210,11 +237,8 @@ public partial class Editor
         int i=Hit(p);
         origin=p.X;
         pending=null;
-        if(i>=0 && Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)){
-            if(!selection.Add(i))selection.Remove(i);
-            Index=selection.Contains(i)?i:selection.FirstOrDefault(-1);
-            DrawLane();UpdateInspector();return;
-        }
+        if(ExtendSelection(i,Keyboard.Modifiers)){mode=ActionMode.None;e.Handled=true;return;}
+        rangeAnchor=null;
         mode=Handle(p,i);
         if(mode==ActionMode.Marquee)boxOrigin=p;
         else if(i<0)SeekProject(Seconds(p.X));

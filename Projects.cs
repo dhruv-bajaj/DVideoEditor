@@ -58,6 +58,8 @@ public partial class Editor
             if(!FrameMask.Names.Contains(c.FrameShape))throw new InvalidDataException("Invalid frame for "+c.Name);
             if(c.Look is {Valid:false} || c.GifPeriod<0 || !double.IsFinite(c.GifPeriod) || (c.GifPeriod>0 && c.Kind!="Image"))
                 throw new InvalidDataException("Invalid visual settings for "+c.Name);
+            if(c.Art is {} art && (!FitModes.Contains(art.BackgroundFit) || art.PadX is <0 or >512 || art.PadY is <0 or >512))
+                throw new InvalidDataException("Invalid text background for "+c.Name);
             if(c.Animation!=null && (c.Kind is not ("Text" or "Caption") || !TextMotion.Valid(c.Animation)))
                 throw new InvalidDataException("Invalid text animation for "+c.Name);
             if(c.Slot==null || !MotionNames.Contains(c.Enter) || !MotionNames.Contains(c.Exit) ||
@@ -173,6 +175,8 @@ public partial class Editor
     }
     async Task<bool> CheckRecovery(string folder){
         if(!testing)throw new InvalidOperationException();
+        // This case starts unsaved, regardless of which project a previous test opened.
+        projectPath=null;
         recoveryPath=Path.Combine(folder,"test.recovery");
         initializedProjects=true;
         autosave.Tick+=(_,_)=>{autosave.Stop();if(dirty)Persist(false);};
@@ -206,7 +210,7 @@ public partial class Editor
     }
     void InitProjects(string? requestedProject){
         initializedProjects=true;
-        ProjectName.Text=projectName; Title=projectName+" — DVideoEditor R10";
+        ProjectName.Text=projectName; Title=projectName+" — DVideoEditor R"+InstalledRelease;
         SaveState.Text="Not saved";
         autosave.Tick+=(_,_)=>{autosave.Stop();if(dirty)Persist(false);};
         Closing+=(_,args)=>{
@@ -235,7 +239,7 @@ public partial class Editor
         };
     }
     void ProjectChanged(){
-        ProjectName.Text=projectName; Title=projectName+" — DVideoEditor R10";
+        ProjectName.Text=projectName; Title=projectName+" — DVideoEditor R"+InstalledRelease;
         if(!initializedProjects)return;
         dirty=true;
         SaveState.Text="Unsaved changes";
@@ -312,7 +316,7 @@ public partial class Editor
         projectWidth=doc.Width;projectHeight=doc.Height;
         ApplyProject(media,timeline,doc.Tracks);
         UpdateStage();
-        ProjectName.Text=projectName; Title=projectName+" — DVideoEditor R10";
+        ProjectName.Text=projectName; Title=projectName+" — DVideoEditor R"+InstalledRelease;
         dirty=false;
         SaveState.Text=path==null?"Not saved":"Saved";
         if(path!=null && !testing)try{TrackRecent(path);}catch(Exception ex){Status.Text=ex.Message;}

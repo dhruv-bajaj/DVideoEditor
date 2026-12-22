@@ -12,6 +12,30 @@ public partial class Editor
     static readonly string[] shapeNames=["Rectangle","Rounded rectangle","Circle","Line"];
     Clip? styledClip;
     bool styledLocked;
+    int styledCount;
+    static readonly string[] FitModes=["Fit text","Full width","Layer"];
+    bool TextSelection=>selection.Count>0 && selection.All(i=>clips[i] is {Kind:"Caption" or "Text",Art:not null});
+    string AllStyleLabel=>Current?.Kind=="Caption"?"Apply to all captions":"Apply to all titles";
+
+    // Batch formatting changes artwork only. Rich runs belong to their own string.
+    void ApplyTextStyle(ArtSpec style,bool all=false,string? editedText=null){
+        if(!TextSelection || !CanEdit(false) || Current is not {} source)return;
+        var targets=all?Enumerable.Range(0,clips.Count).Where(i=>clips[i].Kind==source.Kind):selection.AsEnumerable();
+        int changed=0,skipped=0;
+        foreach(int i in targets){
+            var item=clips[i];
+            if(Locked(item) || TrackBy(item.Track).Hidden || item.Art is not {} art){skipped++;continue;}
+            var next=style with{Text=art.Text,Rich=i==Index?style.Rich:art.Rich};
+            if(i==Index && editedText!=null)next=next with{Text=editedText};
+            var edit=item with{Art=next,StyleOverride=item.Kind=="Caption" && !all};
+            if(next.Text!=art.Text)edit=edit with{DisplayName=CueName(next.Text)};
+            if(item==edit)continue;
+            if(changed++==0){Pause();Remember();}
+            clips[i]=edit;
+        }
+        if(changed>0)TrackChanged();
+        Status.Text=$"Styled {changed} clips"+(skipped>0?$" · {skipped} locked or hidden skipped":"");
+    }
     void SetupTitles(){
         TitlePanel.Children.Add(new TextBlock{Text="Select a title, shape or caption to edit its style.",Style=(Style)FindResource("Note")});
     }
@@ -47,9 +71,10 @@ public partial class Editor
     }
 
     void UpdateTitles(){
-        var c=selection.Count==1?Current:null;
-        bool locked=c!=null && (Locked(c) || TrackBy(c.Track).Hidden);
-        if(ReferenceEquals(c,styledClip) && locked==styledLocked)return;
+        var c=selection.Count==1 || TextSelection?Current:null;
+        bool locked=c!=null && selection.Any(i=>Locked(clips[i]) || TrackBy(clips[i].Track).Hidden);
+        if(ReferenceEquals(c,styledClip) && locked==styledLocked && styledCount==selection.Count)return;
+        styledCount=selection.Count;
         styledClip=c;styledLocked=locked;
         TitlePanel.Children.Clear();
         if(c?.Art is not ArtSpec a){
@@ -75,6 +100,7 @@ public partial class Editor
             panel.Children.Add(list);
             return list;
         }
+        Action<string,string>? accepted=null;
         TextBox ColorEntry(string name,string color){
             Label(name);
             var row=new DockPanel();
@@ -85,15 +111,16 @@ public partial class Editor
             input.MaxLength=9;
             input.TextChanged+=(_,_)=>pick.Background=Artwork.BrushFor(input.Text);
             pick.Click+=(_,_)=>{
-                if(PickColor(input.Text,true,out var value))input.Text=value;
+                if(PickColor(input.Text,true,out var value)){input.Text=value;accepted?.Invoke(name,value);}
             };
             return input;
         }
         var tools=new StackPanel();
         bool shape=c.Kind=="Shape";
-        Label(locked?"Track locked or hidden":c.Kind=="Caption"?(c.StyleOverride?"Caption • custom style":"Caption"):c.Kind);
-        ComboBox? font=null,align=null,geometry=null;
-        TextBox? text=null,size=null,spacing=null,lineWidth=null;
+        bool batch=selection.Count>1;
+        Label(locked?"Track locked or hidden":batch?$"{selection.Count} selected · shared style":c.Kind=="Caption"?(c.StyleOverride?"Caption • custom style":"Caption"):c.Kind);
+        ComboBox? font=null,align=null,geometry=null,fit=null;
+        TextBox? text=null,size=null,spacing=null,lineWidth=null,padX=null,padY=null;
         CheckBox Flag(string title,bool value)=>new(){Content=title,IsChecked=value,Foreground=Brushes.White,Margin=new Thickness(3)};
         var bold=Flag("Bold",a.Bold);
         var italic=Flag("Italic",a.Italic);
@@ -105,6 +132,7 @@ public partial class Editor
         }else{
             panel.Children.Add(tools);
             text=Field(panel,"Text",a.Text);
+            if(batch)text.Visibility=Visibility.Collapsed;
             text.AcceptsReturn=true;
             text.TextWrapping=TextWrapping.Wrap;
             text.Height=70;
@@ -124,8 +152,22 @@ public partial class Editor
         }
         var fg=ColorEntry(shape?"Fill / line":"Text color",a.Color);
         var bg=ColorEntry(shape?"Stroke color":"Background",shape?a.Stroke:a.Background);
-        void Apply(bool track,Action? after=null){
-            if(!ReferenceEquals(c,Current) || !CanEdit())return;
+        if(!shape){
+            Label("Background size");
+            fit=Choice("Background size",FitModes,a.BackgroundFit);
+            Label("Padding (px) · sides / top & bottom");
+            var pads=new UniformGrid{Rows=1};
+            panel.Children.Add(pads);
+            padX=Field(pads,"Horizontal padding",a.PadX.ToString());
+            padY=Field(pads,"Vertical padding",a.PadY.ToString());
+            void SyncPads(){
+                padX.IsEnabled=fit.SelectedIndex==0;
+                padY.IsEnabled=fit.SelectedIndex!=2;
+            }
+            fit.SelectionChanged+=(_,_)=>SyncPads();SyncPads();
+        }
+        void Apply(bool track,Action? after=null,bool all=false){
+            if(!ReferenceEquals(c,Current) || !CanEdit(false))return;
             static bool Hex(string value)=>value.Length is 7 or 9 && value[0]=='#' && value.Skip(1).All(Uri.IsHexDigit);
             if(!Hex(fg.Text) || !Hex(bg.Text)){Status.Text="Enter #RRGGBB or #AARRGGBB for colors.";return;}
             ArtSpec next;
@@ -139,7 +181,11 @@ public partial class Editor
                    !double.TryParse(spacing!.Text,out var factor) || !(factor>=.7 && factor<=3)){
                     Status.Text="Use a font size of 1–1024 px and line spacing of 0.7–3.";return;
                 }
-                next=a with{Text=text!.Text,Rich=text.Text==a.Text?a.Rich:"",Color=fg.Text,Background=bg.Text,FontFamily=(string)font!.SelectedItem,
+                if(!double.TryParse(padX!.Text,out double x) || x is not (>=0 and <=512) ||
+                   !double.TryParse(padY!.Text,out double y) || y is not (>=0 and <=512)){
+                    Status.Text="Use padding between 0 and 512 px.";return;
+                }
+                next=a with{BackgroundFit=(string)fit!.SelectedItem,PadX=x,PadY=y,Text=text!.Text,Rich=text.Text==a.Text?a.Rich:"",Color=fg.Text,Background=bg.Text,FontFamily=(string)font!.SelectedItem,
                     Bold=bold.IsChecked==true,Italic=italic.IsChecked==true,Underline=underline.IsChecked==true,FontSize=px,LineHeight=factor,Align=(string)align!.SelectedItem};
             }
             if(c.Kind=="Caption" && !track){
@@ -148,17 +194,29 @@ public partial class Editor
             }
             if(a.FontFamily!=next.FontFamily)RecentFont(next.FontFamily);
             if(track){StyleCaptions(next);return;}
+            if(all || (batch && (next!=a || after==null))){
+                ApplyTextStyle(next,all,batch?null:next.Text);after?.Invoke();return;
+            }
             if(next==a){after?.Invoke();return;}
             bool custom=c.Kind=="Caption" && (c.StyleOverride || (next with {Text=a.Text})!=a);
             ModifyCurrent(c with {Art=next,StyleOverride=custom});
             if(Current?.Art==next)after?.Invoke();
         }
+        accepted=(name,value)=>{
+            if(!batch){Apply(false);return;}
+            // A single color choice should not homogenize mixed font sizes and styles.
+            EditGroup(item=>item with{
+                Art=name=="Background"?item.Art! with{Background=value}:item.Art! with{Color=value},
+                StyleOverride=item.Kind=="Caption"
+            });
+        };
         if(!shape){
             AddAction(tools,"Styles and effects…",()=>Apply(false,StyleGallery)).Style=(Style)FindResource("Primary");
             AddAction(tools,"Browse fonts…",()=>Apply(false,BrowseFonts));
         }
-        AddAction(panel,"Apply",()=>Apply(false)).Style=(Style)FindResource("Primary");
-        if(c.Kind=="Caption")AddAction(panel,"Apply style to track",()=>Apply(true)).ToolTip="Preserve cue text and individual overrides";
+        AddAction(panel,batch?"Apply to selection":"Apply",()=>Apply(false)).Style=(Style)FindResource("Primary");
+        if(!shape)AddAction(panel,AllStyleLabel,()=>Apply(false,all:true)).ToolTip="Copy this style across the project, including custom styles. Keep words and timing.";
+        if(c.Kind=="Caption" && !batch)AddAction(panel,"Apply style to track",()=>Apply(true)).ToolTip="Preserve cue text and individual overrides";
     }
 
     void EditTitle(){

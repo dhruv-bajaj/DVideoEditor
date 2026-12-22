@@ -127,7 +127,20 @@ public static partial class Artwork
         var layout=new LayoutText(art,box);
         var fx=layout.Fx;
         var unit=layout.Unit;
-        root.Children.Add(new Border{Background=BrushFor(art.Background),CornerRadius=new(Math.Max(0,fx.Corners*unit))});
+        var back=new Border{Background=BrushFor(art.Background)};
+        root.Children.Add(back);
+        double radius=Math.Max(0,fx.Corners*unit);
+        if(art.BackgroundFit is "Fit text" or "Full width"){
+            // Keep the layer's original dimensions for animation and hit testing.
+            var bounds=layout.Pieces.Length==0 ? layout.Text.BuildGeometry(layout.Origin).Bounds
+                : layout.Range(0,art.Text.Length).Bounds;
+            if(bounds.IsEmpty)bounds=layout.Range(0,art.Text.Length).Bounds;
+            if(bounds.IsEmpty){back.Background=Brushes.Transparent;bounds=new Rect(0,0,0,0);}
+            bounds.Inflate(Math.Clamp(art.PadX,0,512),Math.Clamp(art.PadY,0,512));
+            if(art.BackgroundFit=="Full width"){bounds.X=0;bounds.Width=box.W;}
+            bounds.Intersect(new Rect(0,0,box.W,box.H));
+            back.Clip=bounds.IsEmpty?Geometry.Empty:new RectangleGeometry(bounds,radius,radius);
+        }else back.CornerRadius=new(radius);
         Geometry? outline=fx.Width>0 || fx.Hollow || fx.Depth>0?layout.Text.BuildGeometry(layout.Origin):null;
         FrameworkElement face=new Lettering(layout,outline);
         DropShadowEffect Effect(string color,double offset,double blur,double opacity)=>new(){

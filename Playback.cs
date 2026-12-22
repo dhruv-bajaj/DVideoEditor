@@ -38,10 +38,12 @@ public partial class Editor
         frameTimer.Tick += (_, _) =>
         {
             if (!playing || !playbackClock.IsRunning) return;
+            // Follow only while the playhead is in view, so manual scrolling sticks.
+            double previous=X(cursor)-Rail.HorizontalOffset;
             cursor = Math.Min(Duration, playbackOrigin + playbackClock.Elapsed.TotalSeconds);
             if (cursor >= Duration) Pause();
             RefreshPreview();
-            ShowHead(true);
+            ShowHead(previous>=0 && previous<=Rail.ViewportWidth);
         };
         Closed += (_, _) =>
         {
@@ -89,7 +91,7 @@ public partial class Editor
             }
             layer.Active = true;
             if(layer.AudioPlayer is MediaPlayer sound){
-                sound.Volume=AudioMix.Level(c,time,activeClips,TrackSilent);
+                sound.Volume=playing ? AudioMix.Level(c,time,activeClips,TrackSilent) : 0;
                 continue;
             }
             if (layer.View == null) continue;
@@ -102,7 +104,7 @@ public partial class Editor
             if(!visible)layer.View.Opacity=0;
             if (layer.Player is MediaElement player && !layer.Failed)
             {
-                player.IsMuted = !audible;
+                player.IsMuted = !playing || !audible;
                 player.Volume = audible ? AudioMix.Level(c,time,activeClips,TrackSilent) : 0;
             }
         }
@@ -138,14 +140,14 @@ public partial class Editor
         }
         if(c.Kind=="Audio"){
             // No visual or layout dependency for standalone sound, including voiceovers.
-            var sound=new MediaPlayer{Volume=0};
+            var sound=new MediaPlayer{Volume=0,IsMuted=true};
             layer.AudioPlayer=sound;
             layer.Active=true;
             layer.Opening=true;
             sound.MediaOpened+=(_,_)=>{
                 if(!layer.Active)return;
                 layer.Opening=false;
-                sound.SpeedRatio=c.Speed;
+                sound.Pause();
                 SyncPreview(true);
             };
             sound.MediaFailed+=(_,_)=>{
@@ -155,6 +157,7 @@ public partial class Editor
                 SyncPreview(false);
             };
             sound.Open(new Uri(c.FilePath));
+            sound.Pause();
             return;
         }
         if(c.Graphic)layer.View=Composition.Layout(c,box);
@@ -177,6 +180,7 @@ public partial class Editor
                 if (!layer.Active) return;
                 layer.Opening = false;
                 player.SpeedRatio = c.Speed;
+                if(!playing)player.Pause();
                 Composition.Position(layer.View,box);
                 if(layer.Warming){
                     player.Position=TimeSpan.FromSeconds(Math.Clamp(c.Start+(PreviewTime-c.At)*c.Speed,0,c.End));
@@ -232,7 +236,11 @@ public partial class Editor
         frameTimer.Stop();
         playbackClock.Reset();
         foreach (var layer in layers.Values.Concat(upcoming.Values))
-            if (!layer.Failed && !layer.Opening){layer.Player?.Pause();layer.AudioPlayer?.Pause();layer.Running=false;}
+            if (!layer.Failed){
+                if(layer.Player is {} video){video.IsMuted=true;video.Pause();}
+                if(layer.AudioPlayer is {} audio){audio.IsMuted=true;audio.Pause();}
+                layer.Running=false;
+            }
     }
 
     void SyncPreview(bool seek)
@@ -241,7 +249,7 @@ public partial class Editor
         ready = !layers.Values.Any(l => l.AudioPlayer==null && !l.Failed && (l.Opening || l.Buffering));
         if (!ready)
         {
-            if (playbackClock.IsRunning) FreezePlayers();
+            FreezePlayers();
             return;
         }
         bool start = playing && !playbackClock.IsRunning;
@@ -256,13 +264,19 @@ public partial class Editor
             if(layer.AudioPlayer is MediaPlayer sound){
                 if(seek || start || !layer.Running || Math.Abs(sound.Position.TotalSeconds-expected)>.1*c.Speed)
                     sound.Position=TimeSpan.FromSeconds(expected);
-                if(playing && !layer.Running){sound.Play();layer.Running=true;}
+                if(playing && !layer.Running){
+                    sound.SpeedRatio=c.Speed;
+                    sound.IsMuted=false;
+                    sound.Play();layer.Running=true;
+                }else if(!playing){sound.IsMuted=true;sound.Pause();layer.Running=false;}
                 continue;
             }
             if(layer.Player is not MediaElement player)continue;
             if (seek || start || Math.Abs(player.Position.TotalSeconds - expected) > .10 * c.Speed)
                 player.Position = TimeSpan.FromSeconds(expected);
+            player.IsMuted=!playing || !AudioMix.Audible(c) || TrackSilent(c.Track);
             if (playing && !layer.Running){player.Play();layer.Running=true;}
+            else if(!playing){player.Pause();layer.Running=false;}
         }
         if (!start) return;
         playbackOrigin = cursor;
