@@ -86,6 +86,7 @@ public partial class Editor
                     ResetHost(layer.Host!);
                     if(layer.Player!=null && !layer.Opening && !layer.Failed && playing && !layer.Running){
                         layer.Player.Play();layer.Running=true;
+                        layer.Player.Position=TimeSpan.FromSeconds(Math.Clamp(c.Start+(time-c.At)*c.Speed,c.Start,c.End));
                     }
                 }else OpenLayer(layer);
             }
@@ -183,7 +184,8 @@ public partial class Editor
                 if(!playing)player.Pause();
                 Composition.Position(layer.View,box);
                 if(layer.Warming){
-                    player.Position=TimeSpan.FromSeconds(Math.Clamp(c.Start+(PreviewTime-c.At)*c.Speed,0,c.End));
+                    player.Pause();
+                    player.Position=TimeSpan.FromSeconds(c.Start);
                     return;
                 }
                 ApplyMotion(layer.View,c,PreviewTime,projectWidth);
@@ -217,13 +219,34 @@ public partial class Editor
         if (layer.Player is MediaElement media)
         {
             layer.Active = true;
-            if(c.Kind=="Video" && c.Poster!=null){
+            if(c.Kind=="Video"){
+                double sample=layer.Warming?c.Start:Math.Clamp(c.Start+(PreviewTime-c.At)*c.Speed,c.Start,Math.Max(c.Start,c.End-c.Speed/30));
+                if(sample>0)media.Visibility=Visibility.Hidden;
                 // Keep a decoded sample over the player while WPF starts presenting frames.
-                var still=StillLayer(c);
+                var still=StillLayer(c with{Start=sample});
                 layer.Host.Children.Insert(1,still);
                 media.MediaOpened+=async (_,_)=>{
-                    await System.Threading.Tasks.Task.Delay(110);
-                    if(layer.Active && !layer.Failed)layer.Host.Children.Remove(still);
+                    // MediaOpened can precede the backend's initial position reset.
+                    // Keep the sample visible while the decoder settles at the in-point.
+                    await System.Threading.Tasks.Task.Delay(80);
+                    for(int retry=0;layer.Active && !layer.Failed && media.Position.TotalSeconds+.001<c.Start;retry++){
+                        if(retry>=12){
+                            Status.Text=$"Cannot seek to the trimmed start of {c.Name}. Showing its retained still.";
+                            media.IsMuted=true;
+                            layer.Failed=true;
+                            media.Pause();
+                            SyncPreview(true);
+                            return;
+                        }
+                        double target=layer.Warming?c.Start:Math.Clamp(c.Start+(PreviewTime-c.At)*c.Speed,c.Start,c.End);
+                        media.Position=TimeSpan.FromSeconds(target);
+                        await System.Threading.Tasks.Task.Delay(80);
+                    }
+                    await System.Threading.Tasks.Task.Delay(35);
+                    if(layer.Active && !layer.Failed){
+                        media.Visibility=Visibility.Visible;
+                        layer.Host.Children.Remove(still);
+                    }
                 };
             }
             media.Source = new Uri(c.FilePath);
@@ -237,7 +260,13 @@ public partial class Editor
         playbackClock.Reset();
         foreach (var layer in layers.Values.Concat(upcoming.Values))
             if (!layer.Failed){
-                if(layer.Player is {} video){video.IsMuted=true;video.Pause();}
+                if(layer.Player is {} video){
+                    video.IsMuted=true;video.Pause();
+                    if(!layer.Opening){
+                        var c=layer.Clip;
+                        video.Position=TimeSpan.FromSeconds(layer.Warming?c.Start:Math.Clamp(c.Start+(PreviewTime-c.At)*c.Speed,c.Start,c.End));
+                    }
+                }
                 if(layer.AudioPlayer is {} audio){audio.IsMuted=true;audio.Pause();}
                 layer.Running=false;
             }
@@ -272,11 +301,12 @@ public partial class Editor
                 continue;
             }
             if(layer.Player is not MediaElement player)continue;
-            if (seek || start || Math.Abs(player.Position.TotalSeconds - expected) > .10 * c.Speed)
+            bool startingLayer=playing && !layer.Running;
+            if(!playing){player.Pause();layer.Running=false;}
+            else if(startingLayer){player.Play();layer.Running=true;}
+            if (seek || start || startingLayer || Math.Abs(player.Position.TotalSeconds - expected) > .10 * c.Speed)
                 player.Position = TimeSpan.FromSeconds(expected);
             player.IsMuted=!playing || !AudioMix.Audible(c) || TrackSilent(c.Track);
-            if (playing && !layer.Running){player.Play();layer.Running=true;}
-            else if(!playing){player.Pause();layer.Running=false;}
         }
         if (!start) return;
         playbackOrigin = cursor;
@@ -314,9 +344,18 @@ public partial class Editor
         if (playing) Pause(); else StartPlayback();
     }
 
+    Window? floatingPreview;
+    void TogglePreview(object sender,RoutedEventArgs e){
+        if(floatingPreview!=null){floatingPreview.Close();return;}
+        ShowPreview(false);
+    }
     void Fullscreen(object sender, RoutedEventArgs e)
     {
         if (fullPreview != null) { fullPreview.Close(); return; }
+        ShowPreview(true);
+    }
+
+    void ShowPreview(bool fullscreen){
         // Mirror the existing stage so the players keep their source and clock.
         var display = new Window
         {
@@ -325,10 +364,38 @@ public partial class Editor
             Background = Brushes.Black, ShowInTaskbar = false,
             Content = new Grid { Background = new VisualBrush(Stage) { Stretch = Stretch.Uniform } }
         };
-        fullPreview = display;
+        if(fullscreen)fullPreview=display;
+        else{
+            floatingPreview=display;
+            display.WindowStyle=WindowStyle.SingleBorderWindow;
+            display.ResizeMode=ResizeMode.CanResize;
+            display.ShowInTaskbar=true;
+            display.Width=Math.Min(900,SystemParameters.WorkArea.Width*.8);
+            display.Height=Math.Min(560,SystemParameters.WorkArea.Height*.8);
+            display.MinWidth=360;display.MinHeight=240;
+            var screen=(Grid)display.Content;
+            display.Content=null;
+            var root=new DockPanel();
+            var bar=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center,Margin=new(6)};
+            DockPanel.SetDock(bar,Dock.Bottom);
+            var time=new TextBlock{Foreground=Brushes.White,VerticalAlignment=VerticalAlignment.Center,Margin=new(8)};
+            time.SetBinding(TextBlock.TextProperty,new System.Windows.Data.Binding("Text"){Source=Time});
+            bar.Children.Add(time);
+            AddAction(bar,"−1f",()=>SeekProject(cursor-1d/30));
+            var play=AddAction(bar,"Play",()=>Play(display,new RoutedEventArgs()));
+            play.SetBinding(ContentControl.ContentProperty,new System.Windows.Data.Binding("Content"){Source=PlayButton});
+            play.Width=52;
+            AddAction(bar,"+1f",()=>SeekProject(cursor+1d/30));
+            AddAction(bar,"Close",display.Close);
+            root.Children.Add(bar);root.Children.Add(screen);
+            display.Content=root;
+            PopPreview.Content="Close preview";
+        }
         display.PreviewKeyDown += (_, key) =>
         {
-            if (key.Key is Key.Escape or Key.F11) display.Close();
+            if (key.Key==Key.Escape || key.Key==(fullscreen?Key.F11:Key.F10))display.Close();
+            else if(!fullscreen && key.Key==Key.F11)display.WindowState=display.WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized;
+            else if(!Workspace.IsEnabled)return;
             else if (key.Key == Key.Space) Play(display, key);
             else if (key.Key == Key.Home){SeekProject(0);StartPlayback();}
             else if (key.Key is Key.Left or Key.Right){
@@ -339,9 +406,15 @@ public partial class Editor
             else return;
             key.Handled = true;
         };
-        display.MouseDoubleClick += (_, _) => display.Close();
-        display.Closed += (_, _) => fullPreview = null;
-        display.Loaded += (_, _) => display.WindowState = WindowState.Maximized;
-        display.ShowDialog();
+        if(fullscreen){
+            display.MouseDoubleClick += (_, _) => display.Close();
+            display.Closed += (_, _) => fullPreview = null;
+            display.Loaded += (_, _) => display.WindowState = WindowState.Maximized;
+            display.ShowDialog();
+        }else{
+            display.Closed+=(_,_)=>{floatingPreview=null;PopPreview.Content="↗ Preview";};
+            display.SetBinding(IsEnabledProperty,new System.Windows.Data.Binding("IsEnabled"){Source=Workspace});
+            display.Show();
+        }
     }
 }

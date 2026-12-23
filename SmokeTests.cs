@@ -232,6 +232,16 @@ public partial class Editor
             ExtendSelection(6,System.Windows.Input.ModifierKeys.Shift);
             ExtendSelection(5,System.Windows.Input.ModifierKeys.Control);
             Check(selection.SetEquals([3,4,6]),"Shift range and Ctrl toggle");
+            var animatedCue=clips[Index] with{Animation=new TextAnimation(Enter:"Pop",Unit:"Karaoke",Timing:"0,0.4"),EnterSeconds=.3};
+            ApplySharedAnimation(animatedCue,false);
+            Check(selection.All(i=>clips[i].Animation?.Enter=="Pop") && clips[5]==beforeStyles[5],"animate selected captions");
+            Undo(this,e);
+            ApplySharedAnimation(animatedCue,true);
+            Check(CuesFor(lane).All(x=>x.Animation?.Enter=="Pop" && x.EnterSeconds==.3) &&
+                clips[Index].Animation?.Timing=="0,0.4" && clips[5].Animation?.Timing=="" &&
+                clips[2]==beforeStyles[2],"all captions keep independent word timing and exclude titles");
+            Undo(this,e);
+            Check(clips.SequenceEqual(beforeStyles),"one undo restores all animations");
             var shared=BaseCaption with{PadX=0,PadY=0,Color="#ABCDEF"};
             ApplyTextStyle(shared);
             Check(selection.All(i=>clips[i].Art!.Color==shared.Color) && clips[5]==beforeStyles[5],"style selection only");

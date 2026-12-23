@@ -75,6 +75,17 @@ public partial class Editor
         Lane.Children.Add(child);
         Canvas.SetLeft(child,x);Canvas.SetTop(child,y);
     }
+    async void PaintStrip(Grid strip,Clip c,double trim){
+        var poster=c.Poster as ImageSource;
+        if(c.Kind=="Video" && c.Start>0){
+            // Avoid launching decoders for strips discarded during fast scrolling.
+            await System.Threading.Tasks.Task.Delay(80);
+            if(!strip.IsLoaded)return;
+            poster=await PictureAtStart(c);
+        }
+        if(poster!=null)strip.Background=new ImageBrush(poster){TileMode=TileMode.Tile,ViewportUnits=BrushMappingMode.Absolute,
+            Viewport=new Rect(-(trim%93),0,93,52),Stretch=Stretch.UniformToFill};
+    }
     void DrawLane(){
         Lane.Children.Clear();Labels.Children.Clear();
         var rows=Rows;
@@ -115,8 +126,7 @@ public partial class Editor
             double trim=Math.Max(0,left-start-12);
             double displayWidth=Math.Min(width-trim,right-start-trim+12);
             var strip=new Grid{ClipToBounds=true};
-            if(c.Poster!=null)strip.Background=new ImageBrush(c.Poster){TileMode=TileMode.Tile,ViewportUnits=BrushMappingMode.Absolute,
-                Viewport=new Rect(-(trim%93),0,93,52),Stretch=Stretch.UniformToFill};
+            if(c.Poster!=null)PaintStrip(strip,c,trim);
             bool active=selection.Contains(i);
             if((width>=22 || active) && start+width<=right+11 && CanTransition(i))joins.Add((i,start+width,Ruler+r*Row));
             bool sound=c.Kind=="Audio" || (c.Kind=="Video" && c.Audio);

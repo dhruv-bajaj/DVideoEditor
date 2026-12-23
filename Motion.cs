@@ -46,11 +46,15 @@ public partial class Editor
         view.RenderTransform=group;
     }
     void MotionClick(object sender,RoutedEventArgs e){
-        if(!CanEdit() || Current is not Clip c || !CanAnimate(c))return;
+        if(!CanEdit(!TextSelection) || Current is not Clip c || !CanAnimate(c))return;
         if(c.Kind is "Text" or "Caption"){TextMotionDialog(c);return;}
         var dialog=PanelDialog("Animate layer",out var body,480);
         var stage=new Canvas{Width=projectWidth,Height=projectHeight,ClipToBounds=true,Background=ColorOf(background)};
         var view=Composition.Layout(c,c.Bounds(projectWidth,projectHeight),c.Graphic?null:new Image{Source=c.Poster,Stretch=Stretch.Fill});
+        if(c.Kind=="Video" && c.Start>0 && view is Canvas canvas && canvas.Children[0] is Image image){
+            image.Source=null;
+            SetPicture(image,c,()=>Composition.Position(view,c.Bounds(projectWidth,projectHeight)));
+        }
         stage.Children.Add(view);
         body.Children.Add(new Viewbox{Child=stage,Height=160,Margin=new(3,0,3,8)});
         var columns=new System.Windows.Controls.Primitives.UniformGrid{Rows=1};

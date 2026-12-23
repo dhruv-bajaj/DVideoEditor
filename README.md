@@ -35,6 +35,7 @@ Both downloads include the .NET desktop runtime, FFmpeg and FFprobe. GitHub’s 
 - Trim by dragging clip edges or enter precise start, duration and source in/out values. Split, duplicate, cut, copy, paste, delete and close gaps from the right-click menu.
 - Select a range, toggle individual clips or drag a selection box. Move clips together, assign color labels, lock clips and rename or reorder tracks.
 - Turn on **Snap** to align clips with nearby edges and the playhead. Use **Ripple** to shift later clips after edits, or ripple-delete a selection to close the gaps.
+- Open **↗ Preview** or press **F10** for a resizable preview window. Drag it to a second display and keep editing on the main screen. Both views share the playhead and audio.
 - Set playback speed to 0.5×, 1×, 1.5× or 2×. Scrub the ruler, step through frames or check the result in full screen.
 
 ### Canvas, layers and cropping
@@ -57,6 +58,7 @@ Both downloads include the .NET desktop runtime, FFmpeg and FFprobe. GitHub’s 
 - Add titles and timed captions, import or export SRT subtitles, and edit individual cue text and timing.
 - Browse installed fonts, mark favorites or import TTF and OTF files. Start with 36 text presets, save custom styles and format individual words.
 - Combine outlines, gradients, hollow lettering, shadows, glow, depth, reflections, curves and letter spacing. Choose **Fit text**, **Full width** or **Layer** for backgrounds and adjust padding down to zero.
+- In **Animate text**, apply motion to a selection, all titles or all captions. Each clip keeps its wording, style and duration. Karaoke cues keep their own valid word timings.
 - Animate a title as a whole, word by word or character by character. Add typewriter reveals, highlight karaoke lyrics with custom word timings, or loop effects such as float, pulse and flicker.
 - Copy and paste formatting, style a selection, or choose **Apply to all captions**. Each cue keeps its words, timing and position. Locked clips and locked or hidden tracks are skipped. One Undo restores the batch.
 
@@ -85,6 +87,7 @@ Review estimated file size, available disk space, missing media and unfilled tem
 | Action | Shortcut |
 | --- | --- |
 | Play or pause | Space |
+| Open or close the floating preview | F10 |
 | Full-screen preview | F11 |
 | Step one frame with the timeline focused | Left or Right arrow |
 | Jump to the start or end | Home or End |
@@ -133,7 +136,7 @@ Use PowerShell 7 on Windows x64 with the .NET 10 SDK and Inno Setup 6.7.4. Run t
 ./packaging/Build-Release.ps1
 ```
 
-Use an empty `-OutputFolder` for repeat builds. For focused visual checks, run `./scripts/Test-R9.ps1 -AppFolder out/R10.1 -VisualOnly`. The full suite covers playback, timeline editing, captions, project recovery, update checks and media exports. Release packaging is local and does not automatically upload files.
+Use an empty `-OutputFolder` for repeat builds. For focused visual checks, run `./scripts/Test-R9.ps1 -AppFolder out/R10.2 -VisualOnly`. The full suite covers playback, timeline editing, captions, project recovery, update checks and media exports. Release packaging is local and does not automatically upload files.
 
 ## Source and notices
 

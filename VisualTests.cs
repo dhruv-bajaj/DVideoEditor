@@ -35,6 +35,39 @@ public partial class Editor
             var video=await Engine.Probe(FileAt("camera.mp4"));
             var gif=await Engine.Probe(FileAt("motion.gif"));
             if(r9){
+                var trimmed=await Engine.Probe(FileAt("trim.mp4"));
+                var kept=trimmed with{At=1,Start=1};
+                var outgoing=kept with{At=0,Transition="Dissolve",TransitionSeconds=.5};
+                ApplyProject([trimmed],[outgoing,kept]);
+                SeekProject(.8);
+                TogglePreview(this,new());
+                Assert(floatingPreview is {IsVisible:true,ResizeMode:ResizeMode.CanResize} && IsEnabled &&
+                    ReferenceEquals(layers[0].Clip,outgoing),"movable preview keeps editor and player active");
+                var sample=await PictureAtStart(kept);
+                Assert(sample!=null && sample!=trimmed.Poster,"trim-aware thumbnail");
+                for(int n=0;n<80 && (layers[0].Opening || upcoming[0].Opening);n++)await Task.Delay(50);
+                await Task.Delay(350);
+                Assert(upcoming[0].Player!.Position.TotalSeconds>=.99 && !upcoming[0].Running &&
+                    layers[0].Player!.Position.TotalSeconds>=1,$"warm decoder never seeks before trim ({upcoming[0].Player!.Position}, {layers[0].Player!.Position}, {upcoming[0].Opening}, {layers[0].Failed}, {upcoming[0].Failed})");
+                StartPlayback();
+                for(int n=0;n<60 && cursor<1.1;n++)await Task.Delay(50);
+                var cutPosition=layers[0].Player!.Position.TotalSeconds;
+                Pause();await Task.Delay(150);
+                Assert(cutPosition>=.99 && cursor>=1.1 && layers[0].Clip==kept && layers[0].Player!.Position.TotalSeconds>=1,$"shared preview clock at cut ({cursor}, {cutPosition}, {layers[0].Player!.Position}, {layers[0].Clip==kept})");
+                floatingPreview!.Close();
+                Assert(floatingPreview==null && !playing,"close floating preview");
+                await Engine.Render([outgoing,kept],FileAt("retained.mp4"),320,180);
+                var title=new Clip("",2,false,0,1){Kind="Text",Art=new ArtSpec("Intro")};
+                var outro=title with{At=1,Art=new ArtSpec("Outro",FontSize:56)};
+                var locked=title with{At=2,IsLocked=true};
+                ApplyProject([],[title,outro,locked]);
+                Select(0);
+                Dialog("text-motion",()=>TextMotionDialog(title));
+                ApplySharedAnimation(title with{Animation=new TextAnimation(Enter:"Bounce",Loop:"Pulse")},true);
+                Assert(clips[1].Animation==clips[0].Animation && clips[1].Animation?.Enter=="Bounce" &&
+                    clips[1].Art==outro.Art && clips[2]==locked,"all titles preserve style and skip locks");
+                Undo(this,new());
+                Assert(clips.SequenceEqual([title,outro,locked]),"undo title motion");
                 Assert(CheckUpdates10(),"update feed validation");
                 Assert(Title.Contains("DVideoEditor") && Icon!=null,"DVideoEditor branding");
                 var picture=await Engine.Probe(FileAt("sample.png"));

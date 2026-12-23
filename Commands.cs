@@ -120,6 +120,7 @@ public partial class Editor
         var group=selection.Select(i=>clips[i]).ToList();
         bool one=group.Count==1,edit=!group.Any(Locked);
         if(!one && TextSelection){
+            Add("Animate text…","",()=>MotionClick(this,e),edit);
             Add("Styles and effects…","",StyleGallery,edit);
             Add("Font and style…","",()=>ShowStyle(this,e),edit);
             Line();
@@ -253,7 +254,7 @@ public partial class Editor
             row.Children.Add(new TextBlock{Text=action});list.Children.Add(row);
         }
         Row("Play or pause","Space");Row("Step one frame","← / →");Row("Jump five seconds","Shift + ← / →");
-        Row("Start or end","Home / End");Row("Fullscreen","F11");
+        Row("Start or end","Home / End");Row("Preview window","F10");Row("Fullscreen","F11");
         Row("Split at playhead","S");Row("Duplicate","Ctrl + D");Row("Cut, copy, paste","Ctrl + X / C / V");
         Row("Remove","Delete");Row("Ripple delete","Shift + Delete");Row("Select all or deselect","Ctrl + A / Esc");
         Row("Extend selection","Shift + click for range, Ctrl + click to toggle");Row("Lock or unlock clips","Ctrl + L");

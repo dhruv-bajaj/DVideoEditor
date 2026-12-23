@@ -187,6 +187,7 @@ public partial class Editor : Window
         switch(e.Key){
             case Key.Home: SeekProject(0);break;
             case Key.End: SeekProject(Duration);break;
+            case Key.F10: TogglePreview(this,e);break;
             case Key.F11: Fullscreen(this,e);break;
             case Key.Space: Play(this,e); break;
             case Key.S: Split(this,e); break;

@@ -208,13 +208,11 @@ static partial class Engine
                         string angle=Seconds(b.Rotation*Math.PI/180);
                         string rotation=Math.Abs(b.Rotation)<.0001?"":$",rotate={angle}:ow=rotw({angle}):oh=roth({angle}):c=black@0";
                         string crop=b.CropW==1 && b.CropH==1?"":$"crop=iw*{Seconds(b.CropW)}:ih*{Seconds(b.CropH)}:iw*{Seconds(b.CropX)}:ih*{Seconds(b.CropY)},";
-                        var first=incoming && (c.Start==0 || c.Kind=="Image")?"trim=end_frame=1,":"";
+                        var first=incoming?"trim=end_frame=1,":"";
                         if(c.GifPeriod>0 && !incoming){
                             double phase=(c.Start+Math.Max(0,frame/30d-c.At)*c.Speed)%c.GifPeriod;
                             first=$"fps=30,trim=start={Seconds(phase)},";
                         }
-                        var lead=incoming && c.Kind=="Video" && c.Start>0?Math.Max(0,c.At-frame/30d-c.Start/c.Speed):0;
-                        var pad=lead>0?$",tpad=start_mode=clone:start_duration={Seconds(lead)}":"";
                         var (motion,shift,lift)=MotionFilters(c,index,width,frame/30d-c.At,incoming);
                         filters.Add($"[{index}:V:0]{first}settb=AVTB,setpts=(PTS-STARTPTS)/{Seconds(c.Speed)},format=rgba,{crop}"+
                             $"scale={w}:{h}:force_original_aspect_ratio={fit}:reset_sar=1,format=rgba,{bound}{c.Look?.Filter(sx)},colorchannelmixer=aa={Seconds(b.Opacity)}[base{index}]");
@@ -232,7 +230,7 @@ static partial class Engine
                             filters.Add($"[rgb{index}][mask{index}]alphamerge[round{index}]");
                         }
                         var prepared=shape!="Rectangle"?"round":"base";
-                        filters.Add($"[{prepared}{index}]null{rotation}{motion}{pad}[fg{index}]");
+                        filters.Add($"[{prepared}{index}]null{rotation}{motion}[fg{index}]");
                         // Keep dynamically scaled frames in RGBA until overlay. An automatic YUV conversion
                         // here otherwise resamples every frame back to the first frame's dimensions.
                         string blend=motion.Contains("scale=")?":format=rgb":"";
@@ -253,11 +251,10 @@ static partial class Engine
                         long start=span.stop-duration;
                         if(next==null || cuts[part+1]<=start)visual=Overlay(c,index,visual,false);
                         else{
-                            // Use source preroll before the edit without moving the audio boundary.
+                            // Hold the first retained frame through the transition, without moving the audio cut.
                             filters.Add($"{visual}split=2[left{index}][right{index}]");
                             if(next.Kind=="Video"){
-                                double available=Math.Min(next.Start,(span.stop-frame)/30d*next.Speed);
-                                args.AddRange(["-ss",Seconds(next.Start-available),"-t",Seconds(Math.Max(available,.12))]);
+                                args.AddRange(["-ss",Seconds(next.Start),"-t",Seconds(next.End-next.Start)]);
                             }
                             args.AddRange(["-threads","2","-i",Path.GetFullPath(next.FilePath)]);
                             string left=Overlay(c,index,$"[left{index}]",false);

@@ -10,6 +10,31 @@ namespace Luma;
 
 public partial class Editor
 {
+    void ApplySharedAnimation(Clip edited,bool all){
+        if(!TextSelection || !CanEdit(false))return;
+        int changed=0,skipped=0;
+        for(int i=0;i<clips.Count;i++){
+            var target=clips[i];
+            if(all?target.Kind!=edited.Kind:!selection.Contains(i))continue;
+            if(Locked(target) || TrackBy(target.Track).Hidden || target.Art==null){skipped++;continue;}
+            var motion=edited.Animation;
+            if(i!=Index && motion!=null){
+                // Word marks are local to each cue, even when the animation is shared.
+                string timing=target.Animation?.Timing??"";
+                var marks=TextMotion.Marks(timing);
+                if(motion.Unit is not ("Karaoke" or "One word") || marks==null ||
+                    marks.Length!=TextMotion.UnitCount(target.Art.Text,"Word") || marks.Any(t=>t>=target.Length))timing="";
+                motion=motion with{Timing=timing};
+            }
+            var updated=target with{Animation=motion,Enter=edited.Enter,Exit=edited.Exit,
+                EnterSeconds=edited.EnterSeconds,ExitSeconds=edited.ExitSeconds,Ease=edited.Ease};
+            if(updated==target)continue;
+            if(changed++==0){Pause();Remember();}
+            clips[i]=updated;
+        }
+        if(changed>0)TrackChanged();
+        Status.Text=$"Updated motion on {changed} clips"+(skipped>0?$" · skipped {skipped} locked or hidden":"");
+    }
     void TextMotionDialog(Clip c){
         var a=c.Animation??new TextAnimation(c.Enter,c.Exit);
         var dialog=PanelDialog("Animate text",out var body,686);
@@ -66,7 +91,8 @@ public partial class Editor
         var next=clips.FirstOrDefault(x=>x.Track==c.Track && Math.Abs(x.At-c.Until)<Eps && x.Kind is "Text" or "Caption");
         var join=new CheckBox{Margin=new(4),Content="Match exit to next title’s entrance",IsEnabled=next!=null && !Locked(next),
             ToolTip="Choose an exit and place the next unlocked title directly after this one on the same track."};
-        controls.Children.Add(join);
+        bool batch=selection.Count>1;
+        if(!batch)controls.Children.Add(join);
         var note=new TextBlock{Style=(Style)FindResource("Note"),MinHeight=34};
         body.Children.Add(note);
         var actions=new WrapPanel();body.Children.Add(actions);
@@ -118,16 +144,24 @@ public partial class Editor
         foreach(var field in new[]{In,Out,period,strength,delay,timing})field.TextChanged+=(_,_)=>Preview(field==Out);
         ease.Click+=(_,_)=>Preview();join.Click+=(_,_)=>Preview(true);
         swatch.Click+=(_,_)=>{if(PickColor(hex,false,out var chosen)){hex=chosen;Swatch();Preview();}};
-        bool clear=false;
+        bool clear=false,all=false;
         AddAction(actions,"Replay",()=>Preview());
         AddAction(actions,"Preview exit",()=>Preview(true));
         AddAction(actions,"Remove motion",()=>{clear=true;dialog.DialogResult=true;});
-        AddAction(actions,"Apply",()=>{if(Read())dialog.DialogResult=true;}).Style=(Style)FindResource("Primary");
+        var applyAll=AddAction(actions,AllStyleLabel,()=>{
+            if(!Read())return;
+            all=true;dialog.DialogResult=true;
+        });
+        applyAll.ToolTip="Copy motion across the project. Each clip keeps its text, style and timing.";
+        join.Checked+=(_,_)=>applyAll.IsEnabled=false;
+        join.Unchecked+=(_,_)=>applyAll.IsEnabled=true;
+        AddAction(actions,batch?"Apply to selection":"Apply",()=>{if(Read())dialog.DialogResult=true;}).Style=(Style)FindResource("Primary");
         AddAction(actions,"Cancel",()=>dialog.DialogResult=false).IsCancel=true;
         Preview();
         if(dialog.ShowDialog()!=true)return;
         if(clear || edited.Animation is {Unit:not ("Karaoke" or "One word"),Enter:"None",Exit:"None",Loop:"None"})
             edited=c with{Animation=null,Enter="None",Exit="None"};
+        if(all || batch){ApplySharedAnimation(edited,all);return;}
         var changes=clips.ToList();
         changes[Index]=edited;
         if(!clear && join.IsChecked==true && next!=null && edited.Animation is TextAnimation anim){

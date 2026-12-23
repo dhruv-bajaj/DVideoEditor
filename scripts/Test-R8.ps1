@@ -12,6 +12,7 @@ Invoke-VisualTool @("-f","lavfi","-i","color=c=red:s=96x96:r=10:d=0.5","-f","lav
 $mode="--r8-test"
 if($R9){
     $mode="--r9-test"
+    Invoke-VisualTool @("-f","lavfi","-i","color=red:s=320x180:r=30:d=1","-f","lavfi","-i","color=blue:s=320x180:r=30:d=1","-filter_complex","[0:v][1:v]concat=n=2:v=1:a=0","-c:v","libx264","-g","90","$folder/trim.mp4")
     Invoke-VisualTool @("-f","lavfi","-i","color=c=red:s=400x400","-frames:v","1","$folder/sample.png")
 }
 $process=Start-Process -FilePath $editorPath -WorkingDirectory $bin -ArgumentList $mode,('"'+$folder+'"') -WindowStyle Hidden -PassThru

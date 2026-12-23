@@ -93,6 +93,7 @@
      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,7">
       <Button Content="☰  Media" Click="ToggleMediaPane" ToolTip="Show or hide the media library"/>
       <Button Content="Inspector  ☰" DockPanel.Dock="Right" Click="ToggleInspectorPane" ToolTip="Show or hide the inspector"/>
+      <Button x:Name="PopPreview" DockPanel.Dock="Right" Content="↗ Preview" Click="TogglePreview" ToolTip="Open or close a movable preview window (F10)"/>
       <TextBlock x:Name="Caption" Margin="7,0" VerticalAlignment="Center" TextAlignment="Center" Text="Preview" TextTrimming="CharacterEllipsis"/>
      </DockPanel>
      <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,8,0,0">

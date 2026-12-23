@@ -119,12 +119,8 @@ public partial class Editor
             Panel.SetZIndex(next.Host,Panel.GetZIndex(layer.Host)+1);
             ResetHost(next.Host);
             if(next.Player is MediaElement player && !next.Opening){
-                double target=Math.Max(0,right.Start-remaining*right.Speed);
-                if(seek || Math.Abs(player.Position.TotalSeconds-target)>.12*right.Speed)player.Position=TimeSpan.FromSeconds(target);
-                bool run=playing && target>0;
-                if(run && !next.Running)player.Play();
-                if(!run && next.Running)player.Pause();
-                next.Running=run;
+                if(seek || Math.Abs(player.Position.TotalSeconds-right.Start)>.01)
+                    player.Position=TimeSpan.FromSeconds(right.Start);
             }
             if(duration<=0 || duration<remaining)next.Host.Opacity=0;
             else AnimateCut(layer.Host,next.Host,c,1-remaining/duration);
@@ -147,9 +143,13 @@ public partial class Editor
         }
     }
     async void SetPicture(Image image,Clip c,Action position){
-        if(c.Kind=="Image"){image.Source=PreviewStill(c);return;}
-        image.Source=c.Poster;
-        if(c.Missing || !File.Exists(c.FilePath))return;
+        if(c.Start==0)image.Source=c.Poster;
+        image.Source=await PictureAtStart(c);
+        position();
+    }
+    async System.Threading.Tasks.Task<ImageSource?> PictureAtStart(Clip c){
+        if(c.Kind=="Image")return PreviewStill(c);
+        if(c.Missing || !File.Exists(c.FilePath))return null;
         try{
             var key=new FirstFrameKey(c.FilePath,File.GetLastWriteTimeUtc(c.FilePath),c.Start);
             if(!firstPictures.TryGetValue(key,out var frame)){
@@ -160,9 +160,8 @@ public partial class Editor
                 if(firstPictures.Count>=6 && !firstPictures.ContainsKey(key))firstPictures.Remove(firstPictures.Keys.First());
                 firstPictures[key]=frame;
             }
-            image.Source=frame;
-            position();
-        }catch(Exception){image.Source=c.Poster;}
+            return frame;
+        }catch(Exception){return c.Start>0?null:c.Poster;}
     }
 
 
@@ -196,7 +195,7 @@ public partial class Editor
         palette.Click+=(_,_)=>ChooseColor();
         controls.Children.Add(intensity);controls.Children.Add(easing);controls.Children.Add(all);
         row.Children.Add(seconds);row.Children.Add(slider);body.Children.Add(row);
-        body.Children.Add(new TextBlock{Text="Visual only. Trim the incoming video’s start to use moving preroll. Otherwise its opening frame is held.",Style=(Style)FindResource("Note")});
+        body.Children.Add(new TextBlock{Text="Visual only. The incoming clip holds its first retained frame until the cut.",Style=(Style)FindResource("Note")});
         var actions=new WrapPanel();body.Children.Add(actions);
         var buttons=new Dictionary<string,Button>();
         void ChooseColor(){
