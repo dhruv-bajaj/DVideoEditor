@@ -12,10 +12,15 @@ public partial class Editor
     readonly StackPanel quick=new(){Orientation=Orientation.Horizontal};
     Border? quickBox;
     void SetupContextBar(){
-        quickBox=new Border{Child=quick,CornerRadius=new(9),Background=ColorOf("#F01C3442"),
-            HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Top,
-            Margin=new(0,4,0,0),Visibility=Visibility.Collapsed};
+        quickBox=new Border{Child=new Viewbox{Child=quick,StretchDirection=StretchDirection.DownOnly},
+            CornerRadius=new(9),Padding=new(3),BorderThickness=new(1),
+            HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Top,
+            Visibility=Visibility.Collapsed};
+        quickBox.SetResourceReference(Border.BackgroundProperty,"Surface");
+        quickBox.SetResourceReference(Border.BorderBrushProperty,"Line");
         Viewport.Children.Add(quickBox);
+        StageScroll.ScrollChanged+=(_,e)=>{if(ReferenceEquals(e.OriginalSource,StageScroll))RefreshContextBar();};
+        CleanPreview.IsVisibleChanged+=(_,_)=>RefreshContextBar();
         Handles.MouseRightButtonUp+=(_,e)=>{
             var i=HitLayer(e.GetPosition(Handles),true);
             if(i<0)return;
@@ -27,22 +32,18 @@ public partial class Editor
     }
     void RefreshContextBar(){
         if(quickBox==null)return;
-        quickBox.Visibility=Visibility.Collapsed;
-        if(playing || moving!=null || Current is not Clip c || selection.Count!=1 || !VisibleBox(c) ||
-           Locked(c) || (c.Track==0 && c.Kind!="Text" && c.Kind!="Image") || c.Kind=="Background")return;
+        if(playing || moving!=null || !Handles.IsHitTestVisible || CleanPreview.Visibility==Visibility.Visible ||
+           Current is not Clip c || selection.Count!=1 || !VisibleBox(c) ||
+           Locked(c) || (c.Track==0 && c.Kind is not ("Text" or "Caption" or "Image")) || c.Kind=="Background"){
+            quickBox.Visibility=Visibility.Collapsed;return;
+        }
         if(!ReferenceEquals(quick.Tag,c)){
             quick.Children.Clear();quick.Tag=c;
             void Add(string name,Action action){
                 var b=AddAction(quick,name,action);b.Padding=new(6,3,6,3);b.FontSize=12;
             }
-            if(c.Kind is "Text" or "Caption"){
-                Add("Edit",EditSelectedText);
-                Add("Styles",StyleGallery);
-                Add("B",()=>ChangeStyle(a=>a with{Bold=!a.Bold}));
-                Add("I",()=>ChangeStyle(a=>a with{Italic=!a.Italic}));
-                Add("U",()=>ChangeStyle(a=>a with{Underline=!a.Underline}));
-            }
-            if(c.Graphic)Add("Color",ChooseInk);
+            if(c.Kind is "Text" or "Caption" && c.Art is {} art)AddTextToolbar(art);
+            else if(c.Graphic)Add("Color",ChooseInk);
             else{Add("Crop",CropDialog);Add("Fit",()=>FitMedia(false));Add("Fill",()=>FitMedia(true));}
             Add("Animate",()=>MotionClick(this,new()));
             Add("•••",()=>{
@@ -50,8 +51,7 @@ public partial class Editor
                 menu.PlacementTarget=quick;menu.Placement=PlacementMode.Bottom;menu.IsOpen=true;
             });
         }
-        quickBox.VerticalAlignment=c.Bounds(projectWidth,projectHeight).Y<projectHeight*.25?VerticalAlignment.Bottom:VerticalAlignment.Top;
-        quickBox.Visibility=Visibility.Visible;
+        PositionToolbar(c);
     }
     void EditSelectedText(){
         if(!CanEdit() || Current is not Clip c)return;

@@ -2,6 +2,8 @@ using System;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Automation;
 
 namespace Luma;
 public partial class Editor
@@ -47,10 +49,48 @@ public partial class Editor
         if(TextSelection)ShowLayer(this,new RoutedEventArgs());
         Status.Text=Index<0?"No clips on this track":$"{selection.Count} selected on {TrackBy(track).Name}";
     }
+    void UpdateTrack(TrackInfo track,TrackInfo next){
+        int i=tracks.IndexOf(track);
+        if(i<0 || next==track)return;
+        Remember();tracks[i]=next;TrackChanged();
+    }
+
+    FrameworkElement TrackHeader(TrackInfo track){
+        var stack=new StackPanel{Width=147,Height=Row};
+        var ink=LaneColor("#E8EEF8","#1D2A3B");
+        var label=new TextBlock{Text=track.Name,Width=112,FontSize=12,TextTrimming=TextTrimming.CharacterEllipsis};
+        var title=new Button{
+            Height=Row<50?20:24,Padding=new(0),Margin=new(2,0,0,0),Foreground=ink,Background=Brushes.Transparent,
+            ToolTip=track.Name+"  ·  Select all, rename or arrange track",
+            Content=new StackPanel{Orientation=Orientation.Horizontal,Children={label,new TextBlock{Text="⋯",FontSize=14}}}
+        };
+        AutomationProperties.SetName(title,track.Name+" track options");
+        title.Click+=(_,_)=>TrackMenu(track,title);
+        title.MouseRightButtonUp+=(_,e)=>{TrackMenu(track,title);e.Handled=true;};
+        stack.Children.Add(title);
+        var tools=new StackPanel{Orientation=Orientation.Horizontal,Margin=new(6,0,0,0)};
+        stack.Children.Add(tools);
+        void Toggle(string glyph,string action,bool active,TrackInfo next){
+            var button=new Button{Width=31,Height=Row<50?21:25,Padding=new(0),Margin=new(0,0,3,0),Content=glyph,
+                FontFamily=new FontFamily(glyph=="S"?"Segoe UI":"Segoe MDL2 Assets"),FontSize=13,
+                FontWeight=glyph=="S"?FontWeights.Bold:FontWeights.Normal,
+                ToolTip=action+"  ·  "+track.Name,
+                Background=active?LaneColor("#9CEFD5","#086956"):Brushes.Transparent,
+                Foreground=active?LaneColor("#112D2A","#FFFFFF"):LaneColor("#C3CEDD","#37475B")};
+            AutomationProperties.SetName(button,action+" "+track.Name);
+            button.Click+=(_,_)=>UpdateTrack(track,next);
+            tools.Children.Add(button);
+        }
+        Toggle(track.Locked?"\uE72E":"\uE785",track.Locked?"Unlock":"Lock",track.Locked,track with{Locked=!track.Locked});
+        if(track.Id>=0)Toggle(track.Hidden?"\uED1A":"\uE7B3",track.Hidden?"Show":"Hide",track.Hidden,track with{Hidden=!track.Hidden});
+        Toggle(track.Muted?"\uE74F":"\uE995",track.Muted?"Unmute":"Mute",track.Muted,track with{Muted=!track.Muted});
+        Toggle("S",track.Solo?"Clear solo":"Solo",track.Solo,track with{Solo=!track.Solo});
+        return stack;
+    }
     void TrackMenu(TrackInfo track,Button button){
         var menu=new ContextMenu{PlacementTarget=button};
         Option(menu,"Select all clips on track",()=>SelectTrackClips(track.Id));
-        void Set(TrackInfo t){Remember();tracks[tracks.IndexOf(track)]=t;TrackChanged();}
+        void Set(TrackInfo t)=>UpdateTrack(track,t);
         Option(menu,track.Locked?"Unlock":"Lock",()=>Set(track with{Locked=!track.Locked}));
         Option(menu,track.Muted?"Unmute":"Mute",()=>Set(track with{Muted=!track.Muted}));
         Option(menu,track.Solo?"Clear solo":"Solo",()=>Set(track with{Solo=!track.Solo}));

@@ -102,6 +102,7 @@ public partial class Editor
     void ShowUpdateState(){
         if(updateLifetime.IsCancellationRequested)return;
         bool show=NewRelease && !options.Hidden(available!.Number);
+        UpdatesButton.Visibility=show || downloading!=null?Visibility.Visible:Visibility.Collapsed;
         UpdatesButton.Content=downloading!=null?$"Downloading update · {fraction:P0}":
             show?verifiedSetup!=null?$"Update ready · R{available!.Number}":$"Update available · R{available!.Number}":"Check for updates";
         repaintUpdates?.Invoke();
@@ -180,15 +181,15 @@ public partial class Editor
         var cards=new UniformGrid{Rows=1};
         body.Children.Add(cards);
         TextBlock Card(string title,string value){
-            var label=new TextBlock{Text=value,FontSize=23,FontWeight=FontWeights.SemiBold,Foreground=ColorOf("#9CEFD5")};
-            cards.Children.Add(new Border{CornerRadius=new(8),Margin=new(3),Padding=new(13),Background=ColorOf("#10212B"),
-                Child=new StackPanel{Children={new TextBlock{Text=title,Foreground=ColorOf("#ABC6D0")},label}}});
+            var label=new TextBlock{Text=value,FontSize=23,FontWeight=FontWeights.SemiBold,Foreground=(System.Windows.Media.Brush)FindResource("Accent")};
+            cards.Children.Add(new Border{CornerRadius=new(8),Margin=new(3),Padding=new(13),Background=(System.Windows.Media.Brush)FindResource("Field"),
+                Child=new StackPanel{Children={new TextBlock{Text=title,Foreground=(System.Windows.Media.Brush)FindResource("Muted")},label}}});
             return label;
         }
         Card("Installed","R"+InstalledRelease);
         var latest=Card("Latest stable","…");
         var message=new TextBlock{TextWrapping=TextWrapping.Wrap,Margin=new(4,12,4,6)};
-        var bar=new ProgressBar{Minimum=0,Maximum=1,Height=6,Margin=new(4),Foreground=ColorOf("#9CEFD5")};
+        var bar=new ProgressBar{Minimum=0,Maximum=1,Height=6,Margin=new(4),Foreground=(System.Windows.Media.Brush)FindResource("Accent")};
         var note=new TextBlock{Style=(Style)FindResource("Note")};
         var actions=new WrapPanel{Margin=new(0,5,0,10)};
         body.Children.Add(message);body.Children.Add(bar);body.Children.Add(note);body.Children.Add(actions);

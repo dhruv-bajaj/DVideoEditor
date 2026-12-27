@@ -126,7 +126,9 @@ public partial class Editor : Window
     public Editor(bool smoke=false,string? project=null)
     {
         testing=smoke;
+        LoadPalette();
         InitializeComponent();
+        SetupStudio();
         SetupCanvasTools();
         SetupTitles();
         SetupComposition();

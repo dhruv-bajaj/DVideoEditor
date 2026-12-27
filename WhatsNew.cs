@@ -13,6 +13,11 @@ public partial class Editor
 
     // Keep release highlights local so they also work offline and in portable builds.
     static (string Title,string Text)[] Highlights(Version version)=>version.ToString() switch{
+        "10.5"=>[
+            ("Find your tools","Open Media, Text, Elements, Audio, Captions or Effects on the left. Click again to collapse the panel. Use the sun or moon beside Export to switch themes."),
+            ("Edit in place","Double-click text on the canvas or format it with the floating toolbar. Search Captions, jump to a cue and edit its wording alongside the preview."),
+            ("Control individual tracks","Use track headers to hide, mute, solo and lock. Change track height from the top left of the timeline.")
+        ],
         "10.4"=>[
             ("Frame a vertical video","Select a clip up to five minutes long and choose Smart 9:16. Scrub through the suggested crop and adjust zoom before applying."),
             ("Import and review captions","Right-click a video to import a subtitle track. Open Review cues to spot differences in style and position."),
@@ -69,10 +74,10 @@ public partial class Editor
         });
         foreach(var item in Highlights(version)){
             list.Children.Add(new Border{
-                Background=ColorOf("#10212B"),CornerRadius=new(9),Padding=new(15,12,15,13),Margin=new(0,0,4,8),
+                Background=(System.Windows.Media.Brush)FindResource("Field"),CornerRadius=new(9),Padding=new(15,12,15,13),Margin=new(0,0,4,8),
                 Child=new StackPanel{Children={
-                    new TextBlock{Text=item.Title,FontSize=15,FontWeight=FontWeights.SemiBold,Foreground=ColorOf("#9CEFD5")},
-                    new TextBlock{Text=item.Text,TextWrapping=TextWrapping.Wrap,Foreground=ColorOf("#D6E6EB"),LineHeight=20,Margin=new(0,4,0,0)}
+                    new TextBlock{Text=item.Title,FontSize=15,FontWeight=FontWeights.SemiBold,Foreground=(System.Windows.Media.Brush)FindResource("Accent")},
+                    new TextBlock{Text=item.Text,TextWrapping=TextWrapping.Wrap,Foreground=(System.Windows.Media.Brush)FindResource("Ink"),LineHeight=20,Margin=new(0,4,0,0)}
                 }}
             });
         }

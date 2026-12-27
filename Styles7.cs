@@ -134,7 +134,7 @@ public partial class Editor
             AddAction(options,"Reset effects",()=>{fx=new();BuildTools();Paint();});
             StackPanel Group(string name){
                 var p=new StackPanel();
-                tools.Children.Add(new Expander{Header=name,Content=p,Foreground=Brushes.White,Margin=new(4,6,2,4)});
+                tools.Children.Add(new Expander{Header=name,Content=p,Margin=new(4,6,2,4)});
                 return p;
             }
             void Slide(Panel pane,string title,double value,double max,Action<double> set,double min=0){

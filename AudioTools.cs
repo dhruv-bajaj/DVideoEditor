@@ -69,7 +69,7 @@ public partial class Editor
         var volume=Control("Volume",c.Volume*100,100,"%",1);
         var fadeIn=Control("Fade in",c.FadeIn,c.Length," s",.01);
         var fadeOut=Control("Fade out",c.FadeOut,c.Length," s",.01);
-        var duck=new CheckBox{Content="Duck background music",IsChecked=c.Duck,Foreground=Brushes.White,Margin=new(3,8,3,0)};
+        var duck=new CheckBox{Content="Duck background music",IsChecked=c.Duck,Margin=new(3,8,3,0)};
         body.Children.Add(duck);
         Label("Lower this clip to 25% of its volume while another unmuted foreground clip with audio overlaps.");
         if(c.Muted || TrackSilent(c.Track))Label("This clip is currently muted or excluded by solo.");
@@ -250,6 +250,10 @@ public partial class Editor
             return;
         }
         if(peaks.Length==0)return;
+        bool audio=c.Kind=="Audio";
+        bool quiet=TrackSilent(c.Track)||!AudioMix.Audible(c);
+        double height=audio?Row-24:Math.Clamp(Row*.33,12,23);
+        double center=height/2;
         var graph=new StreamGeometry();
         double offset=c.Start*PeaksPerSecond,step=(c.End-c.Start)*PeaksPerSecond/width;
         using(var g=graph.Open()){
@@ -258,15 +262,17 @@ public partial class Editor
                 int end=Math.Min(peaks.Length,(int)Math.Ceiling(offset+(x+2)*step));
                 int peak=0;
                 for(int i=start;i<end;i++)peak=Math.Max(peak,(int)peaks[i]);
-                double h=Math.Max(.6,11*Math.Sqrt(peak/128d));
-                g.BeginFigure(new(x,13-h),false,false);
-                g.LineTo(new(x,13+h),true,false);
+                double h=Math.Max(.6,(center-1)*Math.Sqrt(peak/128d));
+                g.BeginFigure(new(x,center-h),false,false);
+                g.LineTo(new(x,center+h),true,false);
             }
         }
         graph.Freeze();
         strip.Children.Add(new Border{
-            Height=26,VerticalAlignment=VerticalAlignment.Top,Background=ColorOf("#990B1721"),
-            Child=new System.Windows.Shapes.Path{Data=graph,Stroke=ColorOf(TrackSilent(c.Track)||!AudioMix.Audible(c)?"#889899":"#99F1DB"),StrokeThickness=1.5,Stretch=Stretch.None}
+            Height=height,VerticalAlignment=VerticalAlignment.Top,Background=audio?Brushes.Transparent:ColorOf("#990B1721"),
+            Child=new System.Windows.Shapes.Path{Data=graph,Stroke=audio
+                ?(quiet?LaneColor("#90A7A3","#677975"):LaneColor("#76EBB2","#13745B"))
+                :ColorOf(quiet?"#9CAABA":"#A4D8FF"),StrokeThickness=1.5,Stretch=Stretch.None}
         });
     }
 }

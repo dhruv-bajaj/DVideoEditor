@@ -35,9 +35,48 @@ public partial class Editor
             var video=await Engine.Probe(FileAt("camera.mp4"));
             var gif=await Engine.Probe(FileAt("motion.gif"));
             if(r9){
+                var design=DesignProject(designs[1]);
+                var previousName=projectName;
+                projectName=design.Name;
+                ApplyProject([],design.Timeline,design.Tracks);
+                OpenTool("Text");
+                Select(2,1.5);Fit(this,new());UpdateLayout();Outline();
+                await Task.Delay(150);
+                var surface=(FrameworkElement)Content;
+                var screen=new RenderTargetBitmap((int)surface.ActualWidth,(int)surface.ActualHeight,96,96,System.Windows.Media.PixelFormats.Pbgra32);
+                screen.Render(surface);
+                var capture=new PngBitmapEncoder();capture.Frames.Add(BitmapFrame.Create(screen));
+                using(var output=File.Create(FileAt("workspace.png")))capture.Save(output);
+                projectName=previousName;
+                OpenTool("Media");
+                CheckTimeline105(Assert);
+                CheckInlineText(Assert);
                 await CheckEmbedded(dir,Assert);
                 CheckBatchPosition(Assert);
                 CheckCaptionReview(Assert);
+                Select(0);
+                OpenTool("Captions");
+                Assert(!LightTheme && TitlePanel.IsVisible,"dark default with contextual caption inspector");
+                var canvasColor=Stage.Background;
+                foreach(string mode in new[]{"dark","light"}){
+                    UpdateLayout();
+                    Assert(Background==FindResource("Base") && Foreground==FindResource("Ink") && Stage.Background==canvasColor,"theme preserves project colors "+mode);
+                    var bmp=new RenderTargetBitmap((int)ActualWidth,(int)ActualHeight,96,96,System.Windows.Media.PixelFormats.Pbgra32);
+                    bmp.Render(this);
+                    var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bmp));
+                    using var file=File.Create(FileAt("studio-"+mode+".png"));encoder.Save(file);
+                    ToggleTheme(this,new());
+                }
+                foreach(string name in new[]{"Text","Elements","Audio","Effects","Media"}){
+                    OpenTool(name);UpdateLayout();
+                    Assert(name=="Media"?Library.IsVisible:ToolHost.IsVisible && ToolHost.Content!=null,"tool rail "+name);
+                }
+                ToggleList(this,new());UpdateLayout();
+                Assert(ThumbnailVisibility==Visibility.Collapsed,"media list mode");
+                ToggleList(this,new());
+                ToggleInspectorPane(this,new());Select(-1);Select(0);
+                Assert(!InspectorPanel.IsVisible,"context switching respects a collapsed inspector");
+                ToggleInspectorPane(this,new());
                 Dialog("caption-review",ReviewCaptions);
                 SwitchPreviewTab(CleanView,new());
                 Assert(CleanPreview.Visibility==Visibility.Visible,"clean preview tab");

@@ -14,11 +14,11 @@ public partial class Editor
 {
     readonly StackPanel geom=new();
     readonly StackPanel mediaTools=new();
-    readonly CheckBox circle=new(){Content="Circular webcam crop",Foreground=Brushes.White,Margin=new(4)};
+    readonly CheckBox circle=new(){Content="Circular webcam crop",Margin=new(4)};
     readonly List<TextBox> nums=new();
-    readonly CheckBox safeCheck=new(){Content="Safe area",Margin=new(4),Foreground=Brushes.White};
-    readonly CheckBox ratioCheck=new(){Content="Lock aspect",Margin=new(4),Foreground=Brushes.White,IsChecked=true};
-    readonly CheckBox fillCheck=new(){Content="Cover frame",Margin=new(4),Foreground=Brushes.White};
+    readonly CheckBox safeCheck=new(){Content="Safe area",Margin=new(4)};
+    readonly CheckBox ratioCheck=new(){Content="Lock aspect",Margin=new(4),IsChecked=true};
+    readonly CheckBox fillCheck=new(){Content="Cover frame",Margin=new(4)};
     Clip? moving;
     TransformSpec? proposal;
     int corner;
@@ -53,8 +53,7 @@ public partial class Editor
             foreach(string title in titles){
                 var col=new StackPanel();row.Children.Add(col);
                 col.Children.Add(new TextBlock{Text=title,Style=(Style)FindResource("Note")});
-                var input=new TextBox{Margin=new(3,0,3,3),Padding=new(4),ToolTip=title,
-                    Foreground=Brushes.White,CaretBrush=Brushes.White,Background=ColorOf("#10212B"),BorderBrush=ColorOf("#415965")};
+                var input=new TextBox{Margin=new(3,0,3,3),Padding=new(4),ToolTip=title};
                 System.Windows.Automation.AutomationProperties.SetName(input,title);
                 col.Children.Add(input);nums.Add(input);
                 input.KeyDown+=(_,e)=>{if(e.Key==Key.Enter){ApplyBox();e.Handled=true;}};
@@ -71,7 +70,7 @@ public partial class Editor
         AddAction(mediaTools,"Place webcam in corner",WebcamInset).ToolTip="Make a small circular inset at the bottom right";
         geom.Children.Add(Fields("X","Y","Width","Height","Angle °","Opacity %"));
         geom.Children.Add(ratioCheck);geom.Children.Add(fillCheck);
-        geom.Children.Add(new Expander{Header="Source crop (%)",Foreground=Brushes.White,Margin=new(3,5,3,3),Content=Fields("Left","Top","Width","Height")});
+        geom.Children.Add(new Expander{Header="Source crop (%)",Margin=new(3,5,3,3),Content=Fields("Left","Top","Width","Height")});
         Row(("Apply",ApplyBox),("Reset",()=>{if(Current is Clip c && !Locked(c)){Handles.Focus();ModifyCurrent(c with{Box=null});}}));
         geom.Children.Add(new TextBlock{Text="Align to canvas",Style=(Style)FindResource("Note")});
         Row(("Left",()=>AlignBox(true,0)),("Center",()=>AlignBox(true,.5)),("Right",()=>AlignBox(true,1)));

@@ -11,7 +11,7 @@ namespace Luma;
 public partial class Editor
 {
     readonly StackPanel layerRows=new();
-    readonly CheckBox positionLock=new(){Content="Lock position",Foreground=Brushes.White,Margin=new(4)};
+    readonly CheckBox positionLock=new(){Content="Lock position",Margin=new(4)};
     readonly Button layerBackground=new(){Content="Set as background"};
     string layerSignature="";
     int draggedLayer=-1;
@@ -48,7 +48,8 @@ public partial class Editor
         foreach(var i in list){
             var c=clips[i];
             var track=TrackBy(c.Track);
-            var row=new DockPanel{Background=ColorOf(selection.Contains(i)?"#295C60":"#10232E"),LastChildFill=true};
+            var row=new DockPanel{LastChildFill=true};
+            row.SetResourceReference(Panel.BackgroundProperty,selection.Contains(i)?"Selected":"Field");
             var entry=new Border{Child=row,AllowDrop=true,BorderThickness=new(0,2,0,2),BorderBrush=Brushes.Transparent};
             layerRows.Children.Add(entry);
             void Control(string label,string tip,bool enabled,Action action){

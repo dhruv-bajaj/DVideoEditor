@@ -127,6 +127,7 @@ public partial class Editor
     void UpdateInspector(){
         UpdateTitles();
         var c=Current;
+        StudioInspector(c);
         ReplaceButton.Visibility=c is {Slot.Length:>0}?Visibility.Visible:Visibility.Collapsed;
         MotionButton.Visibility=CanAnimate(c)?Visibility.Visible:Visibility.Collapsed;
         ReplaceButton.IsEnabled=c!=null && !Locked(c) && selection.Count==1;

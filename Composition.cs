@@ -85,10 +85,10 @@ public partial class Editor
         Canvas.SetTop(Welcome,projectHeight/2-24);
         if(IsLoaded)Dispatcher.InvokeAsync(UpdateCanvasTools,System.Windows.Threading.DispatcherPriority.Loaded);
     }
-    void InspectorPage(StackPanel page,Button button){
-        if(InspectorPanel.Visibility!=Visibility.Visible)ToggleInspectorPane(this,new RoutedEventArgs());
+    void InspectorPage(StackPanel page,Button button,bool reveal=true){
+        if(reveal && InspectorPanel.Visibility!=Visibility.Visible)ToggleInspectorPane(this,new RoutedEventArgs());
         foreach(var p in new[]{TimingPanel,TransformPanel,TitlePanel})p.Visibility=p==page?Visibility.Visible:Visibility.Collapsed;
-        foreach(var b in new[]{ClipTab,LayerTab,StyleTab})b.Background=ColorOf(b==button?"#27665F":"#293F4D");
+        foreach(var b in new[]{ClipTab,LayerTab,StyleTab})b.SetResourceReference(BackgroundProperty,b==button?"Selected":"Card");
         InspectorScroll.ScrollToTop();
     }
     void ShowClip(object s,RoutedEventArgs e)=>InspectorPage(TimingPanel,ClipTab);
@@ -99,7 +99,8 @@ public partial class Editor
         selection.Clear();Index=index;
         if(index>=0)selection.Add(index);
         DrawLane();UpdateInspector();RefreshPreview(true);
-        if(index>=0)ShowLayer(this,new RoutedEventArgs());
+        if(index>=0 && Current?.Art!=null)ShowStyle(this,new());
+        else if(index>=0)ShowLayer(this,new());
     }
     void ModifyCurrent(Clip next){
         if(Current is not Clip old || !CanEdit() || TrackBy(old.Track).Hidden)return;

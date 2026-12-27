@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Controls;
 
 namespace Luma;
@@ -8,11 +8,16 @@ public partial class Editor
     GridLength lastMediaWidth = new(254);
     GridLength lastInspectorWidth = new(235);
 
-    void ToggleMediaPane(object sender, RoutedEventArgs e) =>
+    void ToggleMediaPane(object sender, RoutedEventArgs e){
         TogglePane(MediaPanel, MediaColumn, 208, ref lastMediaWidth);
+        FitStudioPanels();
+        HighlightTools();
+    }
 
-    void ToggleInspectorPane(object sender, RoutedEventArgs e) =>
+    void ToggleInspectorPane(object sender, RoutedEventArgs e){
         TogglePane(InspectorPanel, InspectorColumn, 172, ref lastInspectorWidth);
+        FitStudioPanels();
+    }
 
     static void TogglePane(Border panel, ColumnDefinition column, double minimum, ref GridLength saved)
     {

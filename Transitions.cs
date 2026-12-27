@@ -185,8 +185,8 @@ public partial class Editor
         var intensity=new Slider{Minimum=.1,Maximum=1,Value=Math.Clamp(c.Intensity,.1,1),Width=112,Margin=new(8,6,8,3),ToolTip="Intensity"};
         var slider=new Slider{Minimum=.1,Maximum=3,Value=c.TransitionSeconds,TickFrequency=.1,IsSnapToTickEnabled=true,Margin=new(5,8,5,4)};
         var seconds=new TextBlock{Margin=new(5,6,5,4)};
-        var easing=new CheckBox{Content="Ease in and out",IsChecked=c.TransitionEase,Foreground=Brushes.White,Margin=new(5,8,10,8)};
-        var all=new CheckBox{Content="Apply to all unlocked joins",Foreground=Brushes.White,Margin=new(4,8,4,8)};
+        var easing=new CheckBox{Content="Ease in and out",IsChecked=c.TransitionEase,Margin=new(5,8,10,8)};
+        var all=new CheckBox{Content="Apply to all unlocked joins",Margin=new(4,8,4,8)};
         var controls=new WrapPanel{Margin=new(0,6,0,0)};
         body.Children.Add(controls);
         controls.Children.Add(directions);

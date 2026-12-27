@@ -5,7 +5,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
-using System.Windows.Media;
 
 namespace Luma;
 
@@ -18,6 +17,10 @@ public partial class Editor
         public string Words=>(Cue.Art?.Text??"").ReplaceLineEndings(" ");
         public string Flags=>PositionMismatch && StyleMismatch?"Position + style":
             PositionMismatch?"Position":StyleMismatch?"Style":"Matches";
+        public string Stamp=>Cue.At>=3600?Start[..8]:Start[3..8];
+        public string Warning=>PositionMismatch || StyleMismatch?"⚠ "+Flags:"";
+        public string Hint=>$"{Track}   {Start} → {End}\n{Words}"+
+            (Differences==""?"":"\nCheck "+Differences)+(Access==""?"":"\n"+Access);
     }
 
     // Compare presentation independently of wording, span offsets, animation and timing.
@@ -93,9 +96,11 @@ public partial class Editor
             Header=name,Width=width,DisplayMemberBinding=new Binding(binding)});
         Column("Start",105,"Start");Column("End",105,"End");Column("Track",120,"Track");
         Column("Caption",304,"Words");Column("Review",119,"Flags");Column("Details",105,"Access");
-        var list=new ListView{ItemContainerStyle=(Style)FindResource("CueRow"),View=grid,SelectionMode=SelectionMode.Single,Background=ColorOf("#10212B"),
-            Foreground=Brushes.White,BorderBrush=ColorOf("#415965"),Margin=new(3),
+        var list=new ListView{ItemContainerStyle=(Style)FindResource("CueRow"),View=grid,SelectionMode=SelectionMode.Single,Margin=new(3),
             Height=Math.Clamp(SystemParameters.WorkArea.Height-423,130,385)};
+        list.SetResourceReference(Control.BackgroundProperty,"Field");
+        list.SetResourceReference(Control.ForegroundProperty,"Ink");
+        list.SetResourceReference(Control.BorderBrushProperty,"Line");
         VirtualizingPanel.SetVirtualizationMode(list,VirtualizationMode.Recycling);
         body.Children.Add(list);
         var detail=new TextBlock{Style=note,Height=64,TextTrimming=TextTrimming.CharacterEllipsis};
@@ -171,5 +176,26 @@ public partial class Editor
         check(rows.Count==4 && rows.Single(r=>r.PositionMismatch).Index==1 && rows.Single(r=>r.StyleMismatch).Index==2 &&
             rows[1].Access.Contains("Hidden"),"caption review compares independent tracks and includes hidden or locked cues");
         check(AuditCaptions(2).Count(r=>r.StyleMismatch)==2 && clips[2]==styled,"caption reference changes only the comparison");
+        OpenTool("Captions");
+        UpdateLayout();
+        var desk=captionDesk!;
+        check(desk.Cues.Items.Count==4 && desk.Cues.ActualHeight>0,"caption workspace shows all tracks");
+        desk.Search.Text="different";
+        check(desk.Cues.Items.Count==1 && desk.Cues.Items[0] is CaptionAudit {StyleMismatch:true},"search finds flagged cue");
+        desk.Cues.SelectedIndex=0;
+        check(Index==2 && cursor==styled.At && desk.Words.Text=="Different","caption list jumps to selected cue");
+        desk.Search.Clear();
+        desk.Words.Text="Updated wording";
+        check(SaveWorkspaceCue() && clips[2].Art!.Text=="Updated wording" && clips[2].At==styled.At &&
+            clips[2].StyleOverride && clips[2].Box==styled.Box,"inline caption edit preserves style, timing and position");
+        desk.ApplyAll.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        check(clips[0].Art!.Bold==false && clips[0].Art!.Text==normal.Art!.Text && clips[1]==moved && clips[3]==other,
+            "caption workspace applies style and skips locked or hidden cues");
+        Undo(this,new());
+        Undo(this,new());
+        check(clips[0]==normal && clips[2]==styled,"undo workspace style and wording");
+        desk.Cues.SelectedItem=deskCues.Single(x=>x.Index==1);
+        check(!desk.Words.IsEnabled && !desk.ApplyAll.IsEnabled,"locked caption workspace is read only");
+        OpenTool("Media");
     }
 }

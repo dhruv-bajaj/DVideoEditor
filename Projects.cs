@@ -350,7 +350,7 @@ public partial class Editor
         body.Children.Add(new TextBlock{Text=title,FontSize=20,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,0,0,12)});
         return new Window{Owner=this,Title=title,WindowStartupLocation=WindowStartupLocation.CenterOwner,
             Width=width,SizeToContent=SizeToContent.Height,ResizeMode=ResizeMode.NoResize,
-            Background=ColorOf("#192C37"),Foreground=Brushes.White,Content=body};
+            Background=(Brush)FindResource("Surface"),Foreground=(Brush)FindResource("Ink"),Content=body};
     }
     Button AddAction(Panel panel,string label,Action callback){
         var button=new Button{Style=(Style)FindResource(typeof(Button)),Content=label,Margin=new Thickness(3),Padding=new Thickness(10,6,10,6)};

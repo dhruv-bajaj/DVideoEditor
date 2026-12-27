@@ -76,7 +76,7 @@ public partial class Editor
         }
         var enter=Choice("Entrance",c.Enter,c.EnterSeconds);
         var exit=Choice("Exit",c.Exit,c.ExitSeconds);
-        var ease=new CheckBox{Content="Ease in and out",Foreground=Brushes.White,IsChecked=c.Ease,Margin=new(5,7,5,5)};
+        var ease=new CheckBox{Content="Ease in and out",IsChecked=c.Ease,Margin=new(5,7,5,5)};
         var note=new TextBlock{Style=(Style)FindResource("Note"),MinHeight=36};
         body.Children.Add(ease);body.Children.Add(note);
         Clip Settings()=>c with{Enter=(string)enter.preset.SelectedItem,Exit=(string)exit.preset.SelectedItem,

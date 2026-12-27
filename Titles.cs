@@ -12,6 +12,7 @@ public partial class Editor
     static readonly string[] shapeNames=["Rectangle","Rounded rectangle","Circle","Line"];
     Clip? styledClip;
     bool styledLocked;
+    bool applyingProperty;
     int styledCount;
     static readonly string[] FitModes=["Fit text","Full width","Layer"];
     bool TextSelection=>selection.Count>0 && selection.All(i=>clips[i] is {Kind:"Caption" or "Text",Art:not null});
@@ -40,21 +41,6 @@ public partial class Editor
         TitlePanel.Children.Add(new TextBlock{Text="Select a title, shape or caption to edit its style.",Style=(Style)FindResource("Note")});
     }
 
-    void TextClick(object sender,RoutedEventArgs e){
-        var menu=new ContextMenu{PlacementTarget=sender as UIElement,Placement=PlacementMode.Bottom};
-        foreach(var (name,scale,bold) in new[]{("Heading",.085,true),("Subheading",.058,true),("Body text",.039,false)}){
-            var option=new MenuItem{Header=name,FontWeight=bold?FontWeights.Bold:FontWeights.Normal};
-            option.Click+=(_,_)=>{
-                double size=Math.Round(Math.Min(projectWidth,projectHeight)*scale);
-                double height=size*3;
-                InsertGraphic("Text",new ArtSpec(name,FontSize:size,Bold:bold),
-                    new TransformSpec(projectWidth*.1,(projectHeight-height)/2,projectWidth*.8,height));
-            };
-            menu.Items.Add(option);
-        }
-        menu.IsOpen=true;
-    }
-
     void ShapeClick(object sender,RoutedEventArgs e){
         var menu=new ContextMenu{PlacementTarget=sender as UIElement,Placement=PlacementMode.Bottom};
         foreach(string kind in shapeNames){
@@ -71,6 +57,7 @@ public partial class Editor
     }
 
     void UpdateTitles(){
+        if(applyingProperty)return;
         var c=selection.Count==1 || TextSelection?Current:null;
         bool locked=c!=null && selection.Any(i=>Locked(clips[i]) || TrackBy(clips[i].Track).Hidden);
         if(ReferenceEquals(c,styledClip) && locked==styledLocked && styledCount==selection.Count)return;
@@ -91,18 +78,16 @@ public partial class Editor
         }else TitlePanel.IsEnabled=!locked;
         var panel=TitlePanel;
         void Label(string text)=>panel.Children.Add(new TextBlock{
-            Text=text,FontSize=12,Foreground=ColorOf("#BAD1DA"),Margin=new Thickness(3,6,3,3),TextWrapping=TextWrapping.Wrap});
+            Text=text,FontSize=12,Style=(Style)FindResource("Note"),Margin=new Thickness(3,6,3,3)});
         TextBox Field(Panel parent,string description,string value){
-            var box=new TextBox{Text=value,Padding=new Thickness(4),Margin=new Thickness(2),
-                Background=ColorOf("#0F202A"),Foreground=Brushes.White,CaretBrush=Brushes.White,
-                BorderBrush=ColorOf("#415965"),ToolTip=description};
+            var box=new TextBox{Text=value,Padding=new Thickness(6),Margin=new Thickness(2),ToolTip=description};
             AutomationProperties.SetName(box,description);
             parent.Children.Add(box);
             return box;
         }
         ComboBox Choice(string name,string[] choices,string value){
             var list=new ComboBox{ItemsSource=choices,SelectedItem=value,Margin=new Thickness(2),Padding=new Thickness(5),
-                Foreground=Brushes.Black,MaxDropDownHeight=240};
+                MaxDropDownHeight=240};
             AutomationProperties.SetName(list,name);
             panel.Children.Add(list);
             return list;
@@ -122,13 +107,13 @@ public partial class Editor
             };
             return input;
         }
-        var tools=new StackPanel();
+        var tools=new UniformGrid{Columns=2};
         bool shape=c.Kind=="Shape";
         bool batch=selection.Count>1;
         Label(locked?"Track locked or hidden":batch?$"{selection.Count} selected · shared style":c.Kind=="Caption"?(c.StyleOverride?"Caption • custom style":"Caption"):c.Kind);
         ComboBox? font=null,align=null,geometry=null,fit=null;
         TextBox? text=null,size=null,spacing=null,lineWidth=null,padX=null,padY=null;
-        CheckBox Flag(string title,bool value)=>new(){Content=title,IsChecked=value,Foreground=Brushes.White,Margin=new Thickness(3)};
+        CheckBox Flag(string title,bool value)=>new(){Content=title,IsChecked=value,Margin=new Thickness(3)};
         var bold=Flag("Bold",a.Bold);
         var italic=Flag("Italic",a.Italic);
         var underline=Flag("Underline",a.Underline);
@@ -137,13 +122,13 @@ public partial class Editor
             Label("Stroke width (px)");
             lineWidth=Field(panel,"Stroke width",a.StrokeWidth.ToString());
         }else{
-            panel.Children.Add(tools);
             text=Field(panel,"Text",a.Text);
             if(batch)text.Visibility=Visibility.Collapsed;
             text.AcceptsReturn=true;
             text.TextWrapping=TextWrapping.Wrap;
-            text.Height=70;
+            text.Height=60;
             text.VerticalScrollBarVisibility=ScrollBarVisibility.Auto;
+            panel.Children.Add(tools);
             string resolved=Artwork.Resolve(a.FontFamily);
             Label(resolved==a.FontFamily?"Font":"Missing font • using "+resolved);
             font=Choice("Font",Artwork.FontsAvailable,resolved);
@@ -212,8 +197,36 @@ public partial class Editor
             ModifyCurrent(c with {Art=next,StyleOverride=custom});
             if(Current?.Art==next)after?.Invoke();
         }
+        // Preserve keyboard focus and scroll offset across inspector edits. The
+        // normal selection or undo path still reconstructs the complete form.
+        void ApplyProperty(){
+            if(applyingProperty || batch || !ReferenceEquals(c,Current) || !ReferenceEquals(styledClip,c))return;
+            applyingProperty=true;
+            try{
+                Apply(false);
+                if(Current is {Art:ArtSpec updated} changed && !ReferenceEquals(changed,c)){
+                    c=changed;styledClip=c;a=updated;
+                }
+            }finally{applyingProperty=false;}
+        }
+        if(!batch){
+            foreach(var choice in new[]{font,align,geometry,fit}.OfType<ComboBox>())
+                choice.SelectionChanged+=(_,_)=>ApplyProperty();
+            foreach(var flag in new[]{bold,italic,underline})flag.Click+=(_,_)=>ApplyProperty();
+            foreach(var input in new[]{text,size,spacing,lineWidth,padX,padY,fg,bg}.OfType<TextBox>()){
+                string before=input.Text;
+                input.GotKeyboardFocus+=(_,_)=>before=input.Text;
+                input.LostKeyboardFocus+=(_,_)=>{if(input.Text!=before)ApplyProperty();};
+                input.PreviewKeyDown+=(_,e)=>{
+                    if(e.Key==Key.Escape){input.Text=before;Handles.Focus();e.Handled=true;}
+                    if(e.Key==Key.Enter && (!input.AcceptsReturn || Keyboard.Modifiers.HasFlag(ModifierKeys.Control))){
+                        ApplyProperty();before=input.Text;e.Handled=true;
+                    }
+                };
+            }
+        }
         accepted=(name,value)=>{
-            if(!batch){Apply(false);return;}
+            if(!batch){ApplyProperty();return;}
             // A single color choice should not homogenize mixed font sizes and styles.
             EditGroup(item=>item with{
                 Art=name=="Background"?item.Art! with{Background=value}:item.Art! with{Color=value},
@@ -221,38 +234,45 @@ public partial class Editor
             });
         };
         if(!shape){
-            AddAction(tools,"Styles and effects…",()=>Apply(false,StyleGallery)).Style=(Style)FindResource("Primary");
-            AddAction(tools,"Browse fonts…",()=>Apply(false,BrowseFonts));
+            var styles=AddAction(tools,"Styles…",()=>Apply(false,StyleGallery));
+            styles.ToolTip="Text styles and effects";
+            var fonts=AddAction(tools,"Fonts…",()=>Apply(false,BrowseFonts));
+            fonts.ToolTip="Browse and import fonts";
         }
-        AddAction(panel,batch?"Apply to selection":"Apply",()=>Apply(false)).Style=(Style)FindResource("Primary");
+        if(batch)AddAction(panel,"Apply to selection",()=>Apply(false)).Style=(Style)FindResource("Primary");
         if(!shape)AddAction(panel,AllStyleLabel,()=>Apply(false,all:true)).ToolTip="Copy this style across the project, including custom styles. Keep words and timing.";
         if(c.Kind=="Caption" && !batch)AddAction(panel,"Apply style to track",()=>Apply(true)).ToolTip="Preserve cue text and individual overrides";
     }
 
+    Action<bool>? finishTitleEdit;
     void EditTitle(){
         if(!CanEdit() || Current is not Clip c || c.Kind is not ("Caption" or "Text") || c.Art is not ArtSpec a)return;
         Pause();
         var box=c.Bounds(projectWidth,projectHeight);
         var field=new TextBox{
             Text=a.Text,AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,
-            Background=ColorOf("#152834"),Foreground=Brushes.White,CaretBrush=Brushes.White,
+            VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Padding=new Thickness(0),
             Width=box.W,Height=box.H,VerticalContentAlignment=VerticalAlignment.Center,
             FontFamily=Artwork.Family(a.FontFamily),FontSize=a.FontSize,
             FontWeight=a.Bold?FontWeights.Bold:FontWeights.Normal,FontStyle=a.Italic?FontStyles.Italic:FontStyles.Normal,
-            TextAlignment=Artwork.Alignment(a.Align),BorderBrush=ColorOf("#9CEFD5"),BorderThickness=new Thickness(3),
+            TextAlignment=Artwork.Alignment(a.Align),BorderThickness=new Thickness(1.5*ScreenUnit()),
             HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Top,
             RenderTransformOrigin=new Point(.5,.5),RenderTransform=new TransformGroup{
                 Children={new RotateTransform(box.Rotation),new TranslateTransform(box.X,box.Y)}
             }
         };
+        AutomationProperties.SetName(field,"Edit on canvas");
+        field.SetResourceReference(Control.BorderBrushProperty,"Accent");
         Panel.SetZIndex(field,int.MaxValue);
         Handles.IsHitTestVisible=false;
+        RefreshContextBar();
         Stage.Children.Add(field);
         Status.Text="Ctrl+Enter to apply • Enter for a new line • Esc to cancel";
         bool done=false;
         void Finish(bool commit){
             if(done)return;
             done=true;
+            finishTitleEdit=null;
             Stage.Children.Remove(field);
             Handles.IsHitTestVisible=true;
             Status.Text=commit?"Text updated":"Edit canceled";
@@ -260,8 +280,11 @@ public partial class Editor
                 try{ModifyCurrent(c with {Art=a with {Rich="",Text=c.Kind=="Caption"?CleanCaption(field.Text):field.Text}});}
                 catch(FormatException ex){Status.Text=ex.Message;}
             }
+            RefreshContextBar();
         }
-        field.LostKeyboardFocus+=(_,_)=>Finish(true);
+        finishTitleEdit=Finish;
+        // Keep the editor alive when Windows temporarily transfers keyboard focus to another app.
+        field.LostFocus+=(_,_)=>Finish(true);
         field.PreviewKeyDown+=(_,e)=>{
             if(e.Key==Key.Escape || (e.Key==Key.Enter && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))){
                 e.Handled=true;

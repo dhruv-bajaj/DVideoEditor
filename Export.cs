@@ -87,7 +87,7 @@ public partial class Editor
                 var (w,h)=ExportSize(doc.Width,doc.Height,i);return $"{label}    {w} × {h}";
             }).ToArray());
             var quality=Choice("Quality",["Low","Medium","High"],1);
-            var hint=new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=ColorOf("#B0C9D5"),Margin=new(3,4,3,6)};
+            var hint=new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=(Brush)FindResource("Muted"),Margin=new(3,4,3,6)};
             body.Children.Add(hint);
             void Describe(){
                 var (w,h)=ExportSize(doc.Width,doc.Height,size.SelectedIndex);
@@ -101,7 +101,7 @@ public partial class Editor
             size.SelectionChanged+=(_,_)=>Describe();
             if(check.error!="" || check.warnings.Length>0)
                 body.Children.Add(new TextBlock{Text=check.error!=""?check.error:string.Join("\n",check.warnings),
-                    TextWrapping=TextWrapping.Wrap,Foreground=ColorOf("#FFCB92"),Margin=new(3,2,3,6)});
+                    TextWrapping=TextWrapping.Wrap,Foreground=(Brush)FindResource("Warning"),Margin=new(3,2,3,6)});
             var row=new WrapPanel();body.Children.Add(row);
             var save=AddAction(row,"Choose destination…",()=>dialog.DialogResult=true);
             save.Style=(Style)FindResource("Primary");save.IsDefault=true;save.IsEnabled=check.error=="";

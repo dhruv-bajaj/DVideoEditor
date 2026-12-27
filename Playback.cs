@@ -415,8 +415,10 @@ public partial class Editor
     void SwitchPreviewTab(object sender,RoutedEventArgs e){
         bool clean=sender==CleanView;
         CleanPreview.Visibility=clean?Visibility.Visible:Visibility.Collapsed;
-        CleanView.Foreground=clean?ColorOf("#9CEFD5"):Brushes.White;
-        EditView.Foreground=clean?Brushes.White:ColorOf("#9CEFD5");
+        foreach(var tab in new[]{CleanView,EditView}){
+            if((tab==CleanView)==clean)tab.SetResourceReference(BackgroundProperty,"Selected");
+            else tab.Background=Brushes.Transparent;
+        }
         Rail.Focus();
     }
     Window? floatingPreview;

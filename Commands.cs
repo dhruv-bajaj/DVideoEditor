@@ -254,7 +254,7 @@ public partial class Editor
             MaxHeight=Math.Min(470,SystemParameters.WorkArea.Height*.62)});
         void Row(string action,string key){
             var row=new DockPanel{Margin=new(2,4,12,4)};
-            var keys=new TextBlock{Text=key,Foreground=ColorOf("#9CEFD5"),FontWeight=FontWeights.SemiBold};
+            var keys=new TextBlock{Text=key,Foreground=(System.Windows.Media.Brush)FindResource("Accent"),FontWeight=FontWeights.SemiBold};
             DockPanel.SetDock(keys,Dock.Right);
             row.Children.Add(keys);
             row.Children.Add(new TextBlock{Text=action});list.Children.Add(row);

@@ -9,7 +9,8 @@ using System.Windows.Shapes;
 namespace Luma;
 public partial class Editor
 {
-    const double Pad=10, Row=54, Ruler=32;
+    const double Pad=10, Ruler=32;
+    double Row=54;
     double Scale=>45*Math.Pow(2,Zoom.Value);
     double X(double seconds)=>Pad+seconds*Scale;
     double Seconds(double x)=>Math.Max(0,(x-Pad)/Scale);
@@ -22,13 +23,74 @@ public partial class Editor
     static SolidColorBrush ColorOf(string value)=>new((Color)ColorConverter.ConvertFromString(value));
     readonly Border head=new(){Width=2,Background=ColorOf("#9CEFD5"),IsHitTestVisible=false};
     readonly Polygon cap=new(){Fill=ColorOf("#9CEFD5"),Points=new PointCollection{new(0,0),new(14,0),new(7,10)},IsHitTestVisible=false};
-    readonly Border ghost=new(){Height=Row-4,Background=ColorOf("#688BFAD9"),BorderBrush=Brushes.White,
+    readonly Border ghost=new(){Background=ColorOf("#688BFAD9"),BorderBrush=Brushes.White,
         BorderThickness=new(2),CornerRadius=new(6),Visibility=Visibility.Hidden,IsHitTestVisible=false};
     readonly Border marquee=new(){Background=ColorOf("#339CEFD5"),BorderBrush=ColorOf("#9CEFD5"),
         BorderThickness=new(1),Visibility=Visibility.Hidden,IsHitTestVisible=false};
     readonly Border snapLine=new(){Width=2,Background=ColorOf("#FFCE79"),Visibility=Visibility.Hidden,IsHitTestVisible=false};
     Point boxOrigin;
     double? snappedTime,zoomAnchor;
+    SolidColorBrush LaneColor(string dark,string light)=>ColorOf(LightTheme?light:dark);
+    TrackInfo[] drawnTracks=[];
+    bool drawnLight;
+    double drawnHeight;
+
+    void SetTrackHeight(double height){
+        double offset=Rail.VerticalOffset/Row;
+        Row=height;DrawLane();Rail.ScrollToVerticalOffset(offset*Row);
+    }
+
+    void CheckTimeline105(Action<bool,string> check){
+        var cue=new Clip("",2,false,0,2){Kind="Caption",Art=new ArtSpec("Beyond the ridge"),Track=1};
+        ApplyProject([],[cue],[new(0,"Video"),new(1,"Captions"),new(-1,"Music")]);
+        void Click(int row,string action){
+            var header=(StackPanel)Labels.Children[row];
+            var tools=(StackPanel)header.Children[1];
+            var button=tools.Children.OfType<Button>().Single(b=>
+                System.Windows.Automation.AutomationProperties.GetName(b)==action+" "+Rows[row].Name);
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }
+        Click(0,"Lock");Click(0,"Hide");Click(2,"Mute");Click(1,"Solo");
+        check(TrackBy(1) is {Locked:true,Hidden:true} && TrackBy(-1).Muted && TrackBy(0).Solo,"track header toggles");
+        for(int i=0;i<4;i++)Undo(this,new());
+        check(tracks.All(t=>!t.Hidden && !t.Locked && !t.Muted && !t.Solo),"undo track controls");
+        foreach(double h in new[]{42,72,54}){
+            SetTrackHeight(h);
+            var header=Labels.Children[0];
+            DrawLane();
+            check(RowAt(Ruler+h/2)==1 && RowAt(Ruler+2.5*h)==-1 && Lane.Height==Ruler+3*h
+                && header==Labels.Children[0],"track height, hit testing and header reuse "+h);
+        }
+    }
+
+    void TrackHeaders(TrackInfo[] rows,double top){
+        // Keep header buttons alive during scrolling, selection changes and waveform refresh.
+        if(drawnHeight!=Row || drawnLight!=LightTheme || !drawnTracks.SequenceEqual(rows)){
+            drawnHeight=Row;drawnLight=LightTheme;drawnTracks=rows;
+            Labels.Children.Clear();
+            Labels.Background=LaneColor("#171F2C","#F3F6FA");
+            foreach(var track in rows)Labels.Children.Add(TrackHeader(track));
+            var corner=new DockPanel{Width=151,Height=Ruler,Background=LaneColor("#111823","#E8EDF4")};
+            var ink=LaneColor("#CAD7E5","#38495D");
+            var size=new Button{Content=(Row switch{42=>"Compact",72=>"Tall",_=>"Normal"})+" ▾",
+                FontSize=11,Foreground=ink,Background=Brushes.Transparent,Margin=new(0,2,3,2),Padding=new(4,0,4,0),ToolTip="Change track height"};
+            size.Click+=(_,_)=>{
+                var menu=new ContextMenu{PlacementTarget=size,Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom};
+                foreach(var (title,height) in new[]{("Compact",42),("Normal",54),("Tall",72)}){
+                    var item=new MenuItem{Header=title,IsChecked=Row==height};
+                    item.Click+=(_,_)=>SetTrackHeight(height);
+                    menu.Items.Add(item);
+                }
+                menu.IsOpen=true;
+            };
+            DockPanel.SetDock(size,Dock.Right);
+            corner.Children.Add(size);
+            corner.Children.Add(new TextBlock{Text="Tracks  "+tracks.Count,Foreground=ink,Margin=new(8,0,0,0),
+                FontSize=12,FontWeight=FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center});
+            Labels.Children.Add(corner);
+        }
+        for(int r=0;r<rows.Length;r++)Canvas.SetTop(Labels.Children[r],Ruler+r*Row-top);
+    }
 
     void SetupTimeline(){
         Rate.ItemsSource=new[]{"0.5×","1×","1.5×","2×"};
@@ -83,30 +145,30 @@ public partial class Editor
             if(!strip.IsLoaded)return;
             poster=await PictureAtStart(c);
         }
+        double tileWidth=Math.Round((Row-6)*16/9);
         if(poster!=null)strip.Background=new ImageBrush(poster){TileMode=TileMode.Tile,ViewportUnits=BrushMappingMode.Absolute,
-            Viewport=new Rect(-(trim%93),0,93,52),Stretch=Stretch.UniformToFill};
+            Viewport=new Rect(-(trim%tileWidth),0,tileWidth,Row-6),Stretch=Stretch.UniformToFill};
     }
     void DrawLane(){
-        Lane.Children.Clear();Labels.Children.Clear();
+        Lane.Children.Clear();
         var rows=Rows;
         double left=Rail.HorizontalOffset,right=left+Rail.ViewportWidth,top=Rail.VerticalOffset;
+        TrackHeaders(rows,top);
+        ghost.Height=Row-4;
+        head.Background=cap.Fill=LaneColor("#77F2C1","#007461");
+        var ruler=LaneColor("#111823","#E8EDF4");
+        var marks=LaneColor("#798EA3","#73839B");
+        var numbers=LaneColor("#C5D2E2","#364559");
         Lane.Height=Ruler+Row*rows.Length;
         Lane.Width=Math.Max(Rail.ViewportWidth,X(Duration)+70);
         Total.Text=Clock(Duration);
         for(int r=0;r<rows.Length;r++){
             var track=rows[r];
             double y=Ruler+r*Row;
-            string flags=(track.Locked?"Locked ":"")+(track.Hidden?"Hidden ":"")+(track.Muted?"Muted ":"")+(track.Solo?"Solo":"");
-            var b=new Button{Width=145,Height=Row-5,Padding=new(5,2,5,2),
-                ToolTip="Rename, lock, mute, solo or arrange track",Content=new TextBlock{
-                    Text=track.Name+"   ⋯"+(flags.Length>0?"\n"+flags:""),Width=124,
-                    TextTrimming=TextTrimming.CharacterEllipsis,FontSize=12}};
-            b.Click+=(_,_)=>TrackMenu(track,b);
-            Labels.Children.Add(b);Canvas.SetTop(b,y-top);
-            Put(new Border{Width=Rail.ViewportWidth+20,Height=Row-4,Background=ColorOf(track.Id<0?"#1E393F":"#203643"),
+            Put(new Border{Width=Rail.ViewportWidth+20,Height=Row-4,Background=track.Id<0?LaneColor("#192D30","#DFEFEA"):LaneColor("#202B3A","#E2E9F2"),
                 ToolTip="Drag to select clips  ·  Shift for range  ·  Ctrl to toggle  ·  Right-click for options",CornerRadius=new(6)},Math.Max(Pad,left-10),y+2);
             if(!TimelineIndex.Has(track.Id))
-                Put(new TextBlock{Foreground=ColorOf("#AEC6D0"),Text=track.Id<0?"Drop audio here":track.Id==0?"Import media or drop a clip here":"Drop a video or image here"},left+24,y+18);
+                Put(new TextBlock{Foreground=numbers,Text=track.Id<0?"Drop audio here":track.Id==0?"Import media or drop a clip here":"Drop a video or image here"},left+24,y+Row/2-9);
         }
         System.Collections.Generic.List<(int Index,double X,double Y)> joins=[];
         // At project-fit zoom several very short clips can share the same screen pixel.
@@ -126,7 +188,7 @@ public partial class Editor
             double trim=Math.Max(0,left-start-12);
             double displayWidth=Math.Min(width-trim,right-start-trim+12);
             var strip=new Grid{ClipToBounds=true};
-            if(c.Poster!=null)PaintStrip(strip,c,trim);
+            if(c.Poster!=null && c.Kind!="Audio")PaintStrip(strip,c,trim);
             bool active=selection.Contains(i);
             if((width>=22 || active) && start+width<=right+11 && CanTransition(i))joins.Add((i,start+width,Ruler+r*Row));
             bool sound=c.Kind=="Audio" || (c.Kind=="Video" && c.Audio);
@@ -134,21 +196,31 @@ public partial class Editor
                 DrawWaveform(strip,c with{Start=c.Start+trim/Scale*c.Speed,End=c.Start+(trim+displayWidth)/Scale*c.Speed},
                     displayWidth,0,displayWidth);
             var color=c.LabelColor is { Length:7 } hex && hex[0]=='#' && hex.Skip(1).All(Uri.IsHexDigit)?ColorOf(hex):null;
-            var accent=active?ColorOf("#9CEFD5"):color??ColorOf(c.Track<0?"#449B95":"#678799");
+            var accent=active?LaneColor("#77F2C1","#007461"):color??LaneColor("#445369","#A8B9CC");
             if(color!=null)strip.Children.Add(new Border{Height=5,VerticalAlignment=VerticalAlignment.Top,Background=color});
             string label=c.Graphic?$"{c.Name}   {c.Length:0.##}s":$"{(c.Muted?"Muted · ":"")}{c.Speed:0.#}×   {c.Length:0.##}s   {c.Name}";
             if(c.IsLocked)label="Locked · "+label;
-            string tint=c.Kind switch{
-                "Background"=>background,"Caption"=>"#32605F","Shape"=>"#774A39","Text"=>"#554782",_=>"#254558"};
-            if(width>32)strip.Children.Add(new TextBlock{Text=label,TextTrimming=TextTrimming.CharacterEllipsis,
-                Background=ColorOf("#C00B1721"),Foreground=Brushes.White,FontSize=11,
-                Padding=new(4,1,4,1),VerticalAlignment=VerticalAlignment.Bottom,Margin=new(7,0,7,2)});
+            var tint=c.Kind switch{
+                "Background"=>ColorOf(background),"Caption"=>LaneColor("#BDAAF4","#DCD0FF"),
+                "Shape"=>LaneColor("#F9B68E","#FFDABA"),"Text"=>LaneColor("#8CC6FA","#BEE0FF"),
+                "Audio"=>LaneColor("#113C33","#D3F2E9"),_=>LaneColor("#254558","#D7E5F4")};
+            bool graphic=c.Graphic && !c.Missing;
+            bool audio=c.Kind=="Audio" && !c.Missing;
+            if(displayWidth>24){
+                var text=graphic?(c.IsLocked?"Locked · ":"")+(c.Art?.Text is {Length:>0} words?words.ReplaceLineEndings(" "):c.Name):label;
+                strip.Children.Add(new TextBlock{Text=text,TextTrimming=TextTrimming.CharacterEllipsis,
+                    TextAlignment=graphic?TextAlignment.Center:TextAlignment.Left,
+                    Background=graphic || audio?Brushes.Transparent:ColorOf("#BF0A1019"),
+                    Foreground=graphic?ColorOf("#1E1834"):audio?LaneColor("#DAFFF3","#10483A"):Brushes.White,
+                    FontSize=graphic?12:11,FontWeight=graphic?FontWeights.SemiBold:FontWeights.Normal,
+                    Padding=new(2,0,2,0),VerticalAlignment=graphic?VerticalAlignment.Center:VerticalAlignment.Bottom,Margin=new(active?8:3,0,active?8:3,1)});
+            }
             if(active && width>24)
                 foreach(var side in new[]{HorizontalAlignment.Left,HorizontalAlignment.Right})
                     strip.Children.Add(new Border{Width=7,HorizontalAlignment=side,Background=accent,
-                        Child=new Border{Width=2,Height=15,Background=ColorOf("#1C333B")}});
+                        Child=new Border{Width=2,Height=15,Background=LaneColor("#1C333B","#FFFFFF")}});
             Put(new Border{Width=Math.Max(1,displayWidth),Height=Row-4,CornerRadius=new(5),BorderBrush=accent,BorderThickness=new(active?2:1),
-                Opacity=(rows[r].Hidden || c.LayerHidden)?.5:1,Background=ColorOf(c.Missing?"#883344":tint),
+                Opacity=(rows[r].Hidden || c.LayerHidden)?.5:1,Background=c.Missing?ColorOf("#883344"):tint,
                 Child=strip,ToolTip=label+"   "+Clock(c.At)+" – "+Clock(c.Until)+"\n"+
                 (Locked(c)?"Unlock to edit":"S  Split   ·   Ctrl+D  Duplicate   ·   Delete  Remove"+
                     (sound?"   ·   M  Mute":""))+"\nRight-click for options"},start+trim,Ruler+r*Row+2);
@@ -158,26 +230,23 @@ public partial class Editor
             bool applied=c.Transition!="None";
             var transition=new Button{
                 Content=applied?"◩":"+",Width=22,Height=22,FontSize=15,Padding=new(0),Margin=new(0),
-                Background=ColorOf(applied?"#9CEFD5":"#10212B"),Foreground=ColorOf(applied?"#10212B":"#C9FFEB"),
+                Background=applied?LaneColor("#9CEFD5","#007461"):ruler,Foreground=applied?LaneColor("#10212B","#FFFFFF"):numbers,
                 ToolTip=(applied?$"{c.Transition}  ·  {c.TransitionSeconds:0.##} s":"Add transition")+"  ·  Ctrl+T"
             };
             transition.Click+=(_,_)=>EditTransition(index);
-            Put(transition,x-11,y+10);
+            Put(transition,x-11,y+Row/2-11);
         }
         Put(ghost,ghostX,ghostY);
         snapLine.Height=Lane.Height-Ruler;
         Put(snapLine,X(snappedTime??0)-1,Ruler);
         Put(marquee,Canvas.GetLeft(marquee),Canvas.GetTop(marquee));
-        var corner=new Border{Background=ColorOf("#182F3C"),Width=151,Height=Ruler,
-            Child=new TextBlock{Text="TRACKS    ·    "+tracks.Count,FontSize=11,Foreground=ColorOf("#9EBAC5"),Margin=new(12,8,0,0)}};
-        Labels.Children.Add(corner);
-        Put(new Border{Width=Rail.ViewportWidth+10,Height=Ruler,Background=ColorOf("#10212B")},left,top);
+        Put(new Border{Width=Rail.ViewportWidth+10,Height=Ruler,Background=ruler},left,top);
         double unit=Math.Pow(10,Math.Floor(Math.Log10(96/Scale)));
         double step=new[]{1,2,5,10}.First(n=>n*unit*Scale>=96)*unit/5;
         for(long n=Math.Max(0,(long)(left/Scale/step)-5);X(n*step)<right+10;n++){
             double x=X(n*step);
-            Put(new Border{Width=1,Height=n%5==0?13:6,Background=ColorOf("#7995A2")},x,top+(n%5==0?16:23));
-            if(n%5==0)Put(new TextBlock{Text=n*step>=60?Clock(n*step):$"{n*step:0.###}s",Foreground=ColorOf("#BDCFDA"),FontSize=11},x+3,top+9);
+            Put(new Border{Width=1,Height=n%5==0?13:6,Background=marks},x,top+(n%5==0?16:23));
+            if(n%5==0)Put(new TextBlock{Text=n*step>=60?Clock(n*step):$"{n*step:0.###}s",Foreground=numbers,FontSize=11},x+3,top+9);
         }
         head.Height=Math.Max(1,Lane.Height-top-9);
         Put(head,0,top+9);Put(cap,0,top);

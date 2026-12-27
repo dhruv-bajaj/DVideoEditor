@@ -15,15 +15,22 @@ Both downloads include the .NET desktop runtime, FFmpeg and FFprobe. GitHub’s 
 
 [Product website](https://dhruv-bajaj.github.io/DVideoEditor/) · [Core features](#core-features) · [Shortcuts](#keyboard-and-mouse-shortcuts) · [System requirements](#system-requirements) · [Release notes](https://github.com/dhruv-bajaj/DVideoEditor/releases)
 
-![DVideoEditor with a layered travel project](docs/editor.png)
+![DVideoEditor editing a layered motion title](docs/editor.png)
 
 ## Core features
+
+### Workspace and appearance
+
+- **Dark is the default.** Use the sun or moon beside **Export** to change themes. The editor saves this choice locally and keeps project colors unchanged.
+- Use the left sidebar for **Media**, **Text**, **Elements**, **Audio**, **Captions** and **Effects**. Click an active tool again to hide its panel. Use the button beside **Pop out** to hide or show the inspector.
+- Open **File** for project actions, templates and resizing. Click the project name to rename it. Select a clip to see the relevant controls on the right.
+- Double-click text on the canvas to edit it. The floating toolbar offers font, size, formatting, alignment, color and animation.
 
 ### Projects, templates and media
 
 - Start with a blank **16:9 landscape**, **9:16 portrait** or **1:1 square** canvas. Set the background color, resize the workspace panels or collapse them for more preview space.
 - Preview four editable templates. Create a project from a template or insert its scenes into an existing edit. Replace media placeholders and customize text, colors and timing.
-- Use **Resize** to preview another aspect ratio and save a separate copy. For example, turn a landscape edit into a portrait video while keeping the original project.
+- Use **File → Resize copy** to preview another aspect ratio and save a separate copy. For example, turn a landscape edit into a portrait video while keeping the original project.
 - Drag video, audio, images and animated GIFs from File Explorer. Search by filename, filter by media type, switch between cards and lists, preview assets and reuse them across scenes.
 - Save local `.dvideo` projects, reopen recent edits, rename or duplicate projects, and import older `.luma` files. Autosave, crash recovery and up to 100 undo steps help protect your work.
 
@@ -31,6 +38,7 @@ Both downloads include the .NET desktop runtime, FFmpeg and FFprobe. GitHub’s 
 
 ### Multitrack timeline
 
+- Use the track headers to lock, hide, mute or solo individual tracks. Choose **Compact**, **Normal** or **Tall** at the top left of the timeline.
 - Arrange up to **20 tracks** and **4 hours** of video, images, graphics and audio. Use **Scenes** to navigate the main track or insert a background scene.
 - Trim by dragging clip edges or enter precise start, duration and source in/out values. Split, duplicate, cut, copy, paste, delete and close gaps from the right-click menu.
 - Select a range, toggle individual clips or drag a selection box. Move clips together, assign color labels, lock clips and rename or reorder tracks.
@@ -57,7 +65,7 @@ Both downloads include the .NET desktop runtime, FFmpeg and FFprobe. GitHub’s 
 ### Titles, subtitles and animated lyrics
 
 - Right-click a video and choose **Import embedded subtitles…** to extract an editable text track in sync with the clip. Image-based subtitles require OCR and cannot be imported.
-- Open **Review cues** to compare caption placement and formatting with the most common settings or a reference cue. Jump to differences to correct them.
+- Open **Captions** to search and select timestamped cues. Edit wording with Enter to save, Shift+Enter for a new line or Esc to cancel. Choose **Review** to compare caption placement and formatting with the most common settings or a reference cue. Jump to differences to correct them.
 - Right-click a clip and choose **Select all on track** to isolate a single layer. Center multiple captions or titles together, adjust their X and Y positions or change paragraph alignment in one operation.
 - Add titles and timed captions, import or export SRT subtitles, and edit individual cue text and timing.
 - Browse installed fonts, mark favorites or import TTF and OTF files. Start with 36 text presets, save custom styles and format individual words.
@@ -112,7 +120,7 @@ The installer sets up the app for your Windows account, registers `.dvideo` proj
 
 **Upgrading from R10 through R10.2?** Run the latest Windows installer once to enable in-app updates. It reuses the existing installation folder for the same Windows account.
 
-From R10.3, open **Check for updates** to control automatic checks and background downloads from GitHub. Choose **Update now** to save your work, install and reopen your project, or choose installation on exit. The installed app verifies signed release metadata and the installer hash before running Setup. Windows may still require confirmation. Portable users update by extracting a new ZIP.
+From R10.3, open **Check for updates** (under **?** in R10.5) to control automatic checks and background downloads from GitHub. Choose **Update now** to save your work, install and reopen your project, or choose installation on exit. The installed app verifies signed release metadata and the installer hash before running Setup. Windows may still require confirmation. Portable users update by extracting a new ZIP.
 
 **What’s New** appears once for each new version. Reopen it from **? → What’s New**.
 
@@ -144,7 +152,7 @@ Use PowerShell 7 on Windows x64 with the .NET 10 SDK and Inno Setup 6.7.4. Run t
 ./packaging/Build-Release.ps1
 ```
 
-Use an empty `-OutputFolder` for repeat builds. For focused visual checks, run `./scripts/Test-R9.ps1 -AppFolder out/R10.4 -VisualOnly`. The full suite covers playback, timeline editing, captions, project recovery, update checks and media exports. Release packaging is local and does not automatically upload files. The Windows .NET Framework compiler builds the independent update helper. Official updates also require the publisher’s Windows signing key. See [update publishing](packaging/UPDATES.md).
+Use an empty `-OutputFolder` for repeat builds. For focused visual checks, run `./scripts/Test-R9.ps1 -AppFolder out/R10.5 -VisualOnly`. The full suite covers playback, timeline editing, captions, project recovery, update checks and media exports. Release packaging is local and does not automatically upload files. The Windows .NET Framework compiler builds the independent update helper. Official updates also require the publisher’s Windows signing key. See [update publishing](packaging/UPDATES.md).
 
 ## Source and notices
 
