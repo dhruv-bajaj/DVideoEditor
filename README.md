@@ -106,7 +106,11 @@ Review estimated file size, available disk space, missing media and unfilled tem
 
 The installer sets up the app for your Windows account, registers `.dvideo` project files and includes an uninstaller. You can also choose a desktop shortcut.
 
-**Upgrading from R10?** Download the update above. R10’s update checker only recognizes whole-number releases. Starting with R10.1, use **Check for updates** in the app.
+**Upgrading from R10 through R10.2?** Run the latest Windows installer once to enable in-app updates. It reuses the existing installation folder for the same Windows account.
+
+From R10.3, open **Check for updates** to control automatic checks and background downloads from GitHub. Choose **Update now** to save your work, install and reopen your project, or choose installation on exit. The installed app verifies signed release metadata and the installer hash before running Setup. Windows may still require confirmation. Portable users update by extracting a new ZIP.
+
+**What’s New** appears once for each new version. Reopen it from **? → What’s New**.
 
 Back up your projects and keep them and their source media outside the app folder. Close the editor before running a newer installer. For portable updates, extract the new ZIP into a fresh folder.
 
@@ -136,7 +140,7 @@ Use PowerShell 7 on Windows x64 with the .NET 10 SDK and Inno Setup 6.7.4. Run t
 ./packaging/Build-Release.ps1
 ```
 
-Use an empty `-OutputFolder` for repeat builds. For focused visual checks, run `./scripts/Test-R9.ps1 -AppFolder out/R10.2 -VisualOnly`. The full suite covers playback, timeline editing, captions, project recovery, update checks and media exports. Release packaging is local and does not automatically upload files.
+Use an empty `-OutputFolder` for repeat builds. For focused visual checks, run `./scripts/Test-R9.ps1 -AppFolder out/R10.3 -VisualOnly`. The full suite covers playback, timeline editing, captions, project recovery, update checks and media exports. Release packaging is local and does not automatically upload files. The Windows .NET Framework compiler builds the independent update helper. Official updates also require the publisher’s Windows signing key. See [update publishing](packaging/UPDATES.md).
 
 ## Source and notices
 

@@ -1,0 +1,100 @@
+using System;
+using System.IO;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+
+namespace Luma;
+
+public partial class Editor
+{
+    static string NewsPath=>Path.Combine(DataDir,"whats-new.json");
+
+    // Keep release highlights local so they also work offline and in portable builds.
+    static (string Title,string Text)[] Highlights(Version version)=>version.ToString() switch{
+        "10.3"=>[
+            ("Update from the editor","Open Check for updates to manage automatic checks and downloads. Installed copies can update and restart without a trip to the browser."),
+            ("Hear split audio continuously","Playback now keeps the same audio stream running across adjacent cuts that share a continuous source. You can listen through a split without a brief pause."),
+            ("Revisit these notes","Choose ? → What’s New to see this window again. Press F1 for the keyboard shortcuts.")
+        ],
+        _=>[("New version installed","For the full list of changes, see the release notes packaged with DVideoEditor.")]
+    };
+
+    static bool NewsDue(string path,Version release){
+        if(!File.Exists(path))return true;
+        try{
+            var value=JsonSerializer.Deserialize<string>(File.ReadAllText(path));
+            return !Version.TryParse(value,out var seen) || seen<release;
+        }catch(JsonException){return true;}
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){return false;}
+    }
+
+    void ShowNewsOnStartup(){
+        if(testing)return;
+        // Startup can be opening a project or recovering an interrupted session.
+        // Wait for that operation, but never interrupt a later edit or playback.
+        void Ready(object sender,DependencyPropertyChangedEventArgs args){
+            if(!Workspace.IsEnabled)return;
+            Workspace.IsEnabledChanged-=Ready;
+            ShowNewsOnStartup();
+        }
+        _=Dispatcher.InvokeAsync(()=>{
+            if(!IsLoaded || !IsVisible)return;
+            if(!Workspace.IsEnabled){Workspace.IsEnabledChanged+=Ready;return;}
+            if(IsActive && !playing && !dirty && exporting==null && importing==null &&
+               NewsDue(NewsPath,InstalledRelease))ShowWhatsNew();
+        },DispatcherPriority.ApplicationIdle);
+    }
+
+    void OpenHelpMenu(object sender,RoutedEventArgs e){
+        var button=(Button)sender;
+        button.ContextMenu.PlacementTarget=button;
+        button.ContextMenu.IsOpen=true;
+    }
+    void WhatsNewClick(object sender,RoutedEventArgs e)=>ShowWhatsNew();
+
+    void ShowWhatsNew(){
+        var version=InstalledRelease;
+        var dialog=PanelDialog("What’s New in DVideoEditor",out var body,530);
+        var list=new StackPanel();
+        body.Children.Add(new ScrollViewer{
+            Content=list,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+            MaxHeight=Math.Max(140,SystemParameters.WorkArea.Height-210)
+        });
+        foreach(var item in Highlights(version)){
+            list.Children.Add(new Border{
+                Background=ColorOf("#10212B"),CornerRadius=new(9),Padding=new(15,12,15,13),Margin=new(0,0,4,8),
+                Child=new StackPanel{Children={
+                    new TextBlock{Text=item.Title,FontSize=15,FontWeight=FontWeights.SemiBold,Foreground=ColorOf("#9CEFD5")},
+                    new TextBlock{Text=item.Text,TextWrapping=TextWrapping.Wrap,Foreground=ColorOf("#D6E6EB"),LineHeight=20,Margin=new(0,4,0,0)}
+                }}
+            });
+        }
+        var actions=new DockPanel{Margin=new(0,6,0,0)};
+        body.Children.Add(actions);
+        var close=AddAction(actions,"Continue",dialog.Close);
+        close.Style=(Style)FindResource("Primary");
+        close.IsDefault=close.IsCancel=true;
+        DockPanel.SetDock(close,Dock.Right);
+        actions.Children.Add(new TextBlock{Text="Installed version   R"+version,Style=(Style)FindResource("Note"),VerticalAlignment=VerticalAlignment.Center});
+        dialog.ContentRendered+=(_,_)=>{
+            if(testing || !NewsDue(NewsPath,version))return;
+            try{AtomicWrite(NewsPath,version.ToString());}
+            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){
+                Status.Text="Couldn’t save the What’s New preference. These notes may appear again.";
+            }
+        };
+        dialog.ShowDialog();
+    }
+
+    static bool CheckNews103(string folder){
+        var file=Path.Combine(folder,"news-test.json");
+        var version=new Version(10,3);
+        File.WriteAllText(file,"invalid");
+        if(!NewsDue(file,version))return false;
+        AtomicWrite(file,version.ToString());
+        return !NewsDue(file,version) && !NewsDue(file,new(10,2)) && NewsDue(file,new(10,4))
+            && Highlights(version).Length==3;
+    }
+}

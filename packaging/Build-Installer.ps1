@@ -1,9 +1,9 @@
 # Compile the self-contained publish folder using Inno Setup 6.7.4 or newer.
 [CmdletBinding()]
 param(
-    [string]$AppFolder = "$PSScriptRoot/../out/R10.2",
+    [string]$AppFolder = "$PSScriptRoot/../out/R10.3",
     [string]$OutputFolder = "$PSScriptRoot/../out",
-    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '10.2.0',
+    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '10.3.0',
     [string]$IconPath = "$PSScriptRoot/../DVideoEditor.ico",
     [string]$Compiler
 )
@@ -26,7 +26,7 @@ $destination = (New-Item -ItemType Directory -Path $OutputFolder -Force).FullNam
 if (($destination + '\').StartsWith($payload + '\', [StringComparison]::OrdinalIgnoreCase)) {
     throw 'The installer output folder must be outside the published application folder.'
 }
-foreach ($name in 'DVideoEditor.exe','ffmpeg.exe','ffprobe.exe','FFmpeg-LICENSE.txt') {
+foreach ($name in 'DVideoEditor.exe','DVideoEditor.Update.exe','ffmpeg.exe','ffprobe.exe','FFmpeg-LICENSE.txt') {
     if (!(Test-Path -LiteralPath (Join-Path $payload $name) -PathType Leaf)) {
         throw "Missing $name in $payload. Publish the application and add the media tools first."
     }

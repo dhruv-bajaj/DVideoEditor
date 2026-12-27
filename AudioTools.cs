@@ -103,6 +103,7 @@ public partial class Editor
     [DllImport("winmm.dll",CharSet=CharSet.Unicode)]
     static extern bool mciGetErrorString(int error,StringBuilder text,int size);
 
+    bool recordingVoice;
     async void Voiceover(object sender,RoutedEventArgs e){
         double at=Frame(cursor);
         if(tracks.Count>=20 && FreeAudioTrack(at,double.MaxValue)==null){
@@ -129,6 +130,7 @@ public partial class Editor
             clock.Reset();
             if(opened)mciSendString("close "+alias,null,0,IntPtr.Zero);
             opened=false;
+            recordingVoice=false;
         }
         Button? record=null;
         record=AddAction(panel,"Start recording",()=>{
@@ -139,6 +141,7 @@ public partial class Editor
                     // Some legacy drivers only support their default recording format.
                     mciSendString($"set {alias} format tag pcm channels 1 samplespersec 44100 bitspersample 16 alignment 2 bytespersec 88200",null,0,IntPtr.Zero);
                     Command("record "+alias);
+                    recordingVoice=true;
                     clock.Start();
                     timer.Start();
                     info.Text="● Recording";

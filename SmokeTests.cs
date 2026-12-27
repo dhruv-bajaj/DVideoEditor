@@ -86,7 +86,7 @@ public partial class Editor
             var e=new RoutedEventArgs();
             ApplyProject([], [BlankScene()]);
             Check(Duration==5 && Current?.Kind=="Background","starter scene");
-            if(r6){await CheckDraggedAudio(folder,Check);ApplyProject([], [BlankScene()]);}
+            if(r6){await CheckAudioContinuity(folder,Check);await CheckDraggedAudio(folder,Check);ApplyProject([], [BlankScene()]);}
             await LoadVideos([PathOf("clip.mp4"),PathOf("still.png"),PathOf("audio.wav"),PathOf("unknown.bad")]);
             Check(assets.Count==3 && clips.Count==3 && assets.All(a=>a.Poster!=null),"mixed batch and missing input isolation");
             Check(clips.Select(c=>c.Kind).SequenceEqual(["Video","Image","Audio"]) && clips[1].Length==5,"media kinds and still duration");

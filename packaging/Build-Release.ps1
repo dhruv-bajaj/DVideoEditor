@@ -37,6 +37,9 @@ Assert-Hash $source '0AA2B1DE2A5698B20A23E93D539A9A8E82CA0117496C5BDF05D198805F4
 dotnet publish "$root/DVideoEditor.csproj" -c Release -r win-x64 --self-contained true -o $app --nologo -p:ContinuousIntegrationBuild=true
 if($LASTEXITCODE){throw 'dotnet publish failed'}
 Copy-Item "$MediaTools/ffmpeg.exe","$MediaTools/ffprobe.exe","$PSScriptRoot/FFmpeg-LICENSE.txt","$PSScriptRoot/THIRD-PARTY.md","$root/README.md","$root/releases/$tag.md" -Destination $app
+$csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+& $csc /nologo /target:winexe /optimize+ "/win32icon:$root\DVideoEditor.ico" "/out:$dist\$tag\DVideoEditor.Update.exe" /r:System.Runtime.Serialization.dll /r:System.Windows.Forms.dll "$PSScriptRoot\UpdateRunner.cs" "$PSScriptRoot\UpdateTrust.cs"
+if($LASTEXITCODE){throw 'Update helper compilation failed'}
 $cache=if($env:NUGET_PACKAGES){$env:NUGET_PACKAGES}else{"$HOME/.nuget/packages"}
 $frameworks=(Get-Content "$app/DVideoEditor.runtimeconfig.json" -Raw | ConvertFrom-Json).runtimeOptions.includedFrameworks
 foreach($framework in $frameworks){

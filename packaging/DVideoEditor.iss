@@ -38,6 +38,7 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
 Source: "{#PayloadPath}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Registry]
+Root: HKCU; Subkey: "Software\DVideoEditor"; ValueType: string; ValueName: "InstallDir"; ValueData: "{app}"; Flags: uninsdeletevalue uninsdeletekeyifempty
 Root: HKCU; Subkey: "Software\Classes\.dvideo\OpenWithProgids"; ValueType: string; ValueName: "DVideoEditor.Project"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
 Root: HKCU; Subkey: "Software\Classes\.dvideo"; ValueType: string; ValueData: "DVideoEditor.Project"; Flags: createvalueifdoesntexist uninsdeletevalue uninsdeletekeyifempty
 Root: HKCU; Subkey: "Software\Classes\DVideoEditor.Project"; ValueType: string; ValueData: "DVideoEditor project"; Flags: uninsdeletekey

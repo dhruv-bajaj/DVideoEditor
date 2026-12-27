@@ -15,7 +15,7 @@ public partial class Editor
 {
     sealed class PreviewLayer(Clip clip)
     {
-        public Clip Clip { get; } = clip;
+        public Clip Clip { get; set; } = clip;
         public FrameworkElement? View;
         public MediaElement? Player;
         public MediaPlayer? AudioPlayer;
@@ -60,6 +60,16 @@ public partial class Editor
     // Keep the final frame visible when the cursor is at the project boundary.
     double PreviewTime => cursor >= Duration ? Math.Max(0, Duration - 1.0 / 30) : Math.Max(0, cursor);
 
+    // A split creates two timeline records but can leave one continuous decode.
+    // The incoming clip still supplies its own gain, fades, mute and motion.
+    static bool ContinuousSource(Clip left,Clip right)=>
+        left.Track==right.Track && left.Kind==right.Kind && !left.Missing && !right.Missing &&
+        left.FilePath==right.FilePath && left.Speed==right.Speed &&
+        Math.Abs(left.Until-right.At)<Eps && Math.Abs(left.End-right.Start)<Eps &&
+        (left.Kind=="Audio" || (left.Kind=="Video" && left.Transition=="None" &&
+            left.Box==right.Box && left.Look==right.Look && left.CircleCrop==right.CircleCrop &&
+            left.FrameShape==right.FrameShape));
+
     void RefreshPreview(bool force = false)
     {
         double time = PreviewTime;
@@ -74,7 +84,13 @@ public partial class Editor
             bool visible = c.Track >= 0 && c.Kind != "Audio" && track?.Hidden != true && !c.LayerHidden;
             bool audible = AudioMix.Audible(c) && !TrackSilent(c.Track);
             if (!visible && !audible) continue;
-            if (!layers.TryGetValue(c.Track, out var layer) || !ReferenceEquals(c, layer.Clip))
+            layers.TryGetValue(c.Track, out var layer);
+            if(playing && !force && layer is {Running:true,Failed:false} &&
+                !ReferenceEquals(c,layer.Clip) && ContinuousSource(layer.Clip,c)){
+                layer.Clip=c;
+                if(layer.View is Canvas canvas)canvas.Tag=c;
+            }
+            if (layer==null || !ReferenceEquals(c, layer.Clip))
             {
                 if (layer != null) ReleaseLayer(layer);
                 bool warmed=upcoming.TryGetValue(c.Track,out var next) && ReferenceEquals(next.Clip,c);
@@ -149,7 +165,8 @@ public partial class Editor
                 if(!layer.Active)return;
                 layer.Opening=false;
                 sound.Pause();
-                SyncPreview(true);
+                // Joining a new sound must not reposition all the running decoders.
+                if(!playing || playbackClock.IsRunning)SyncAudio(layer,sound,true);
             };
             sound.MediaFailed+=(_,_)=>{
                 if(!layer.Active)return;
@@ -272,6 +289,19 @@ public partial class Editor
             }
     }
 
+    void SyncAudio(PreviewLayer layer,MediaPlayer sound,bool seek)
+    {
+        var c=layer.Clip;
+        double expected=Math.Clamp(c.Start+(PreviewTime-c.At)*c.Speed,c.Start,c.End);
+        if(seek || !layer.Running || Math.Abs(sound.Position.TotalSeconds-expected)>.1*c.Speed)
+            sound.Position=TimeSpan.FromSeconds(expected);
+        if(playing && !layer.Running){
+            sound.SpeedRatio=c.Speed;
+            sound.IsMuted=false;
+            sound.Play();layer.Running=true;
+        }else if(!playing){sound.IsMuted=true;sound.Pause();layer.Running=false;}
+    }
+
     void SyncPreview(bool seek)
     {
         // A pending sound decoder must never block the timeline. It joins at the current frame.
@@ -288,19 +318,13 @@ public partial class Editor
         foreach (var layer in layers.Values)
         {
             if (layer.Failed || layer.Opening) continue;
-            var c = layer.Clip;
-            double expected = Math.Clamp(c.Start + (PreviewTime - c.At) * c.Speed, c.Start, c.End);
             if(layer.AudioPlayer is MediaPlayer sound){
-                if(seek || start || !layer.Running || Math.Abs(sound.Position.TotalSeconds-expected)>.1*c.Speed)
-                    sound.Position=TimeSpan.FromSeconds(expected);
-                if(playing && !layer.Running){
-                    sound.SpeedRatio=c.Speed;
-                    sound.IsMuted=false;
-                    sound.Play();layer.Running=true;
-                }else if(!playing){sound.IsMuted=true;sound.Pause();layer.Running=false;}
+                SyncAudio(layer,sound,seek || start);
                 continue;
             }
             if(layer.Player is not MediaElement player)continue;
+            var c = layer.Clip;
+            double expected = Math.Clamp(c.Start + (PreviewTime - c.At) * c.Speed, c.Start, c.End);
             bool startingLayer=playing && !layer.Running;
             if(!playing){player.Pause();layer.Running=false;}
             else if(startingLayer){player.Play();layer.Running=true;}

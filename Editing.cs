@@ -94,6 +94,19 @@ public partial class Editor
         var edits=clips.ToList();
         edits[Index]=c with{End=t,Transition="None",FadeOut=0,Exit="None"};
         edits.Insert(Index+1,c with{Start=t,At=at,FadeIn=0,Enter="None"});
+        // A live audio split only changes the edit list. Keep the clock and decoder running.
+        if(playing && c.Kind=="Audio" && Valid(edits)){
+            Remember();
+            clips[Index]=edits[Index];
+            clips.Insert(Index+1,edits[Index+1]);
+            if(layers.TryGetValue(c.Track,out var layer) && ReferenceEquals(layer.Clip,c))
+                layer.Clip=clips[cursor<at?Index:Index+1];
+            Index++;
+            selection.Clear();selection.Add(Index);
+            DrawLane();UpdateInspector();ProjectChanged();
+            Status.Text="Audio split";
+            return;
+        }
         Commit(edits,Index+1);
     }
     void TrimStart(object sender,RoutedEventArgs e){

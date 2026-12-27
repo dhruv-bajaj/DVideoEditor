@@ -68,6 +68,13 @@ public partial class Editor
                     clips[1].Art==outro.Art && clips[2]==locked,"all titles preserve style and skip locks");
                 Undo(this,new());
                 Assert(clips.SequenceEqual([title,outro,locked]),"undo title motion");
+                Assert(CheckNews103(dir),"What’s New version gate");
+                Dialog("whats-new",ShowWhatsNew);
+                Dialog("update-options",()=>CheckForUpdates(this,new()));
+                Assert(new UpdateOptions(Skip:"10.4").Hidden(new(10,4)) &&
+                       !new UpdateOptions(Skip:"10.4").Hidden(new(10,5)) &&
+                       new UpdateOptions(Snoozed:"10.4",RemindUtc:DateTime.UtcNow.AddDays(1)).Hidden(new(10,4)),
+                       "skip and snooze are version specific");
                 Assert(CheckUpdates10(),"update feed validation");
                 Assert(Title.Contains("DVideoEditor") && Icon!=null,"DVideoEditor branding");
                 var picture=await Engine.Probe(FileAt("sample.png"));

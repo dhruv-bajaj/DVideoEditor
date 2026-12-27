@@ -215,8 +215,12 @@ public partial class Editor
         autosave.Tick+=(_,_)=>{autosave.Stop();if(dirty)Persist(false);};
         Closing+=(_,args)=>{
             if(exporting!=null){exporting.Cancel();args.Cancel=true;return;}
-            if(!Workspace.IsEnabled || !CanLeave())args.Cancel=true;
-            else ForgetRecovery();
+            if(!Workspace.IsEnabled || recordingVoice || !CanLeave()){
+                if(pendingInstall is {Restart:true})pendingInstall=null;
+                args.Cancel=true;return;
+            }
+            if(!StartPendingInstall()){args.Cancel=true;return;}
+            ForgetRecovery();
         };
         Loaded+=async (_,_)=>{
             try{
@@ -236,6 +240,7 @@ public partial class Editor
                     return;
                 }
             }catch(Exception ex){Status.Text="Recovery failed: "+ex.Message;}
+            finally{InitUpdates();ShowNewsOnStartup();}
         };
     }
     void ProjectChanged(){

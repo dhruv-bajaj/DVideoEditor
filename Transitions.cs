@@ -107,6 +107,7 @@ public partial class Editor
             double duration=c.Transition=="None"?0:TransitionFx.Length(c);
             double remaining=c.Until-PreviewTime;
             if(remaining>duration+.75 || Neighbour(c) is not Clip right || right.Missing || right.LayerHidden)continue;
+            if(ContinuousSource(c,right))continue;
             required.Add(track);
             if(!upcoming.TryGetValue(track,out var next) || !ReferenceEquals(next.Clip,right)){
                 if(next!=null)ReleaseLayer(next);
