@@ -55,12 +55,13 @@ public partial class Editor
         }catch(Exception ex){MessageBox.Show(this,ex.Message,"Could not create project");}
     }
 
-    static FrameworkElement LayoutCard(SavedProject doc,double time,string label){
+    FrameworkElement LayoutCard(SavedProject doc,double time,string label){
         var scene=new Canvas{Width=doc.Width,Height=doc.Height,ClipToBounds=true,Background=ColorOf(doc.Background)};
         foreach(var c in doc.Timeline.Where(c=>c.Track>=0 && c.At<=time && time<c.Until && c.Kind!="Background" &&
                 !c.LayerHidden && doc.Tracks!.Any(t=>t.Id==c.Track && !t.Hidden)).OrderBy(c=>c.ZOrder).ThenBy(c=>c.Track)){
-            var media=c.Graphic?null:new Image{Source=c.Poster,Stretch=Stretch.Fill};
+            var media=c.Graphic?null:new Image{Source=c.Start>0?null:c.Poster,Stretch=Stretch.Fill};
             var view=Composition.Layout(c,c.Bounds(doc.Width,doc.Height),media);
+            if(media!=null && c.Start>0)SetPicture(media,c,()=>Composition.Position(view,c.Bounds(doc.Width,doc.Height)));
             ApplyMotion(view,c,time,doc.Width);
             scene.Children.Add(view);
         }

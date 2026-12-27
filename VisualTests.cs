@@ -35,6 +35,14 @@ public partial class Editor
             var video=await Engine.Probe(FileAt("camera.mp4"));
             var gif=await Engine.Probe(FileAt("motion.gif"));
             if(r9){
+                await CheckEmbedded(dir,Assert);
+                CheckBatchPosition(Assert);
+                CheckCaptionReview(Assert);
+                Dialog("caption-review",ReviewCaptions);
+                SwitchPreviewTab(CleanView,new());
+                Assert(CleanPreview.Visibility==Visibility.Visible,"clean preview tab");
+                SwitchPreviewTab(EditView,new());
+                await CheckPortrait(dir,Assert);
                 var trimmed=await Engine.Probe(FileAt("trim.mp4"));
                 var kept=trimmed with{At=1,Start=1};
                 var outgoing=kept with{At=0,Transition="Dissolve",TransitionSeconds=.5};
@@ -49,6 +57,9 @@ public partial class Editor
                 await Task.Delay(350);
                 Assert(upcoming[0].Player!.Position.TotalSeconds>=.99 && !upcoming[0].Running &&
                     layers[0].Player!.Position.TotalSeconds>=1,$"warm decoder never seeks before trim ({upcoming[0].Player!.Position}, {layers[0].Player!.Position}, {upcoming[0].Opening}, {layers[0].Failed}, {upcoming[0].Failed})");
+                SeekProject(.1);SeekProject(.8);
+                for(int n=0;n<60 && layers[0].SeekStill==null;n++)await Task.Delay(50);
+                Assert(layers[0].SeekStill!=null && layers[0].Player!.Visibility==Visibility.Hidden,"rapid paused seeks cover the trimmed decoder");
                 StartPlayback();
                 for(int n=0;n<60 && cursor<1.1;n++)await Task.Delay(50);
                 var cutPosition=layers[0].Player!.Position.TotalSeconds;

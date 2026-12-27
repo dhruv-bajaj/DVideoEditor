@@ -41,6 +41,7 @@ public partial class Editor
     FrameworkElement StillLayer(Clip c){
         var image=new Image{Stretch=Stretch.Fill};
         var b=c.Bounds(projectWidth,projectHeight);
+        if(c.Portrait!=null)b=c.Portrait.At(b,c.Start);
         var layout=Composition.Layout(c,b,image);
         SetPicture(image,c,()=>Composition.Position(layout,b));
         Composition.Position(layout,b);

@@ -55,6 +55,8 @@ public partial class Editor
            doc.Tracks.Select(t=>t.Id).Distinct().Count()!=doc.Tracks.Count)
             throw new InvalidDataException("Invalid project tracks.");
         foreach(var c in doc.Timeline.Concat(doc.Media)){
+            if(c.Portrait!=null && (!c.Portrait.Valid || c.Kind!="Video" || c.Box==null || !c.Box.IsValid()))
+                throw new InvalidDataException("Invalid portrait tracking for "+c.Name);
             if(!FrameMask.Names.Contains(c.FrameShape))throw new InvalidDataException("Invalid frame for "+c.Name);
             if(c.Look is {Valid:false} || c.GifPeriod<0 || !double.IsFinite(c.GifPeriod) || (c.GifPeriod>0 && c.Kind!="Image"))
                 throw new InvalidDataException("Invalid visual settings for "+c.Name);

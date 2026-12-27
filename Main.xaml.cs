@@ -22,6 +22,7 @@ public record TrackInfo(int Id,string Name,bool Locked=false,bool Hidden=false,b
 public record Clip(string FilePath, double Duration, bool Audio, double Start, double End)
 {
     public TransformSpec? Box {get;init;}
+    public PortraitPath? Portrait {get;init;}
     public VisualAdjustments? Look {get;init;}
     public bool CircleCrop {get;init;}
     public string FrameShape {get;init;}="Rectangle";

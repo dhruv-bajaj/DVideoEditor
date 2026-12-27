@@ -34,6 +34,7 @@ public partial class Editor
         Handles.LostMouseCapture+=(_,_)=>EndBox(false);
         SizeChanged+=(_,_)=>Dispatcher.InvokeAsync(()=>Outline());
         TransformPanel.Children.Add(new TextBlock{Text="Layers",Style=(Style)FindResource("Section")});
+        SetupBatchPosition();
         SetupLayerList();
         TransformPanel.Children.Add(safeCheck);
         safeCheck.Click+=(_,_)=>Outline();
@@ -84,7 +85,14 @@ public partial class Editor
         if(nums.Count==0 || moving!=null)return;
         UpdateLayerList();
         bool show=Current is Clip c && c.Track>=0 && c.Kind is not ("Audio" or "Background");
-        geom.Visibility=show?Visibility.Visible:Visibility.Collapsed;
+        bool batch=selection.Count>1 && TextSelection;
+        if(!batch || !positionSelection.SetEquals(selection)){
+            positionSelection.Clear();
+            if(batch)positionSelection.UnionWith(selection);
+            batchX.Clear();batchY.Clear();
+        }
+        batchPosition.Visibility=batch?Visibility.Visible:Visibility.Collapsed;
+        geom.Visibility=show && !batch?Visibility.Visible:Visibility.Collapsed;
         geom.IsEnabled=CanPosition();
         fillCheck.Visibility=Current?.SourceFile==true?Visibility.Visible:Visibility.Collapsed;
         mediaTools.Visibility=fillCheck.Visibility;
@@ -132,10 +140,11 @@ public partial class Editor
     }
     void AlignBox(bool horizontal,double f){
         if(!CanEdit() || Current is not Clip c)return;
-        var b=c.Bounds(projectWidth,projectHeight);
+        ModifyCurrent(c with{Box=AlignedBox(c.Bounds(projectWidth,projectHeight),horizontal,f)});
+    }
+    TransformSpec AlignedBox(TransformSpec b,bool horizontal,double f){
         var r=Envelope(b);
-        var next=horizontal?b with{X=b.X-r.X+(projectWidth-r.Width)*f}:b with{Y=b.Y-r.Y+(projectHeight-r.Height)*f};
-        ModifyCurrent(c with{Box=next});
+        return horizontal?b with{X=b.X-r.X+(projectWidth-r.Width)*f}:b with{Y=b.Y-r.Y+(projectHeight-r.Height)*f};
     }
     double ScreenUnit(){
         if(!Handles.IsLoaded || !IsAncestorOf(Handles))return 1;

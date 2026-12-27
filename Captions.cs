@@ -103,7 +103,9 @@ public partial class Editor
         var roundtrip=ParseSrt(CaptionEncoding.GetString(await File.ReadAllBytesAsync(path)));
         return roundtrip.errors.Count==0 && roundtrip.cues[0]==(cues[0] with{Number=1}) && roundtrip.cues[1].Text=="Edited";
     }
+    void ReviewClick(object sender,RoutedEventArgs e)=>ReviewCaptions();
     void CaptionsClick(object sender,RoutedEventArgs e){
+        var originalSelection=Current;
         var dialog=PanelDialog("Captions",out var panel,630);
         var bar=new WrapPanel();
         var tracksBox=new ComboBox{Width=212,Padding=new Thickness(6),Margin=new Thickness(3)};
@@ -173,6 +175,9 @@ public partial class Editor
                 catch(Exception ex){MessageBox.Show(dialog,ex.Message,"Captions");}
             });
         }
+        Action? follow=null;
+        ActionButton(bar,"From video…",()=>{follow=()=>ImportEmbeddedSubtitles(originalSelection);dialog.Close();});
+        ActionButton(bar,"Review cues",()=>{follow=ReviewCaptions;dialog.Close();});
         ActionButton(bar,"Import SRT…",()=>{
             var d=new OpenFileDialog{Filter="SubRip captions|*.srt"};
             if(d.ShowDialog(dialog)!=true)return;
@@ -245,5 +250,6 @@ public partial class Editor
         AddAction(buttons,"Close",()=>dialog.DialogResult=false).IsCancel=true;
         FillTracks(Current?.Track,Index);
         if(dialog.ShowDialog()==true){ShowStyle(this,new RoutedEventArgs());StyleGallery();}
+        else follow?.Invoke();
     }
 }

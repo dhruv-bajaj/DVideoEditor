@@ -81,7 +81,14 @@ public partial class Editor
             TitlePanel.Children.Add(new TextBlock{Text="Select a title, shape or caption to edit its style.",Style=(Style)FindResource("Note")});
             return;
         }
-        TitlePanel.IsEnabled=!locked;
+        TitlePanel.IsEnabled=true;
+        if(selection.Count>1){
+            AddAction(TitlePanel,"Position and alignment…",()=>ShowLayer(this,new RoutedEventArgs()));
+            if(locked){
+                TitlePanel.Children.Add(new TextBlock{Text="Position and alignment skip locked or hidden clips. Unlock and show all selected clips to edit their shared style.",Style=(Style)FindResource("Note")});
+                return;
+            }
+        }else TitlePanel.IsEnabled=!locked;
         var panel=TitlePanel;
         void Label(string text)=>panel.Children.Add(new TextBlock{
             Text=text,FontSize=12,Foreground=ColorOf("#BAD1DA"),Margin=new Thickness(3,6,3,3),TextWrapping=TextWrapping.Wrap});
@@ -194,6 +201,9 @@ public partial class Editor
             }
             if(a.FontFamily!=next.FontFamily)RecentFont(next.FontFamily);
             if(track){StyleCaptions(next);return;}
+            if(batch && !all && next.Align!=a.Align && (next with{Align=a.Align,Text=a.Text,Rich=a.Rich})==a){
+                AlignParagraph(next.Align);after?.Invoke();return;
+            }
             if(all || (batch && (next!=a || after==null))){
                 ApplyTextStyle(next,all,batch?null:next.Text);after?.Invoke();return;
             }

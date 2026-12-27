@@ -13,6 +13,11 @@ public partial class Editor
 
     // Keep release highlights local so they also work offline and in portable builds.
     static (string Title,string Text)[] Highlights(Version version)=>version.ToString() switch{
+        "10.4"=>[
+            ("Frame a vertical video","Select a clip up to five minutes long and choose Smart 9:16. Scrub through the suggested crop and adjust zoom before applying."),
+            ("Import and review captions","Right-click a video to import a subtitle track. Open Review cues to spot differences in style and position."),
+            ("Edit a whole track","Right-click a clip and choose Select all on track. Align the selected text together or apply one animation to all titles or captions.")
+        ],
         "10.3"=>[
             ("Update from the editor","Open Check for updates to manage automatic checks and downloads. Installed copies can update and restart without a trip to the browser."),
             ("Hear split audio continuously","Playback now keeps the same audio stream running across adjacent cuts that share a continuous source. You can listen through a split without a brief pause."),

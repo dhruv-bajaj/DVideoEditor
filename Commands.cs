@@ -107,6 +107,7 @@ public partial class Editor
         void Line()=>menu.Items.Add(new Separator{Margin=new Thickness(6,1,6,1)});
         var e=new RoutedEventArgs();
         if(hit<0){
+            if(lane is int trackId)Add("Select all on track","",()=>SelectTrackClips(trackId));
             Add("Paste here","Ctrl+V",()=>Paste(at,lane),copied.Length>0);
             if(lane is int id)Add("Close gap","",()=>CloseGap(id,at),!TrackBy(id).Locked && clips.Any(c=>c.Track==id && c.At>at));
             Line();
@@ -118,6 +119,7 @@ public partial class Editor
         }
         var c=clips[hit];
         var group=selection.Select(i=>clips[i]).ToList();
+        Add("Select all on track","",()=>SelectTrackClips(c.Track));
         bool one=group.Count==1,edit=!group.Any(Locked);
         if(!one && TextSelection){
             Add("Animate text…","",()=>MotionClick(this,e),edit);
@@ -129,6 +131,10 @@ public partial class Editor
             bool position=edit && !c.PositionLocked && !TrackBy(c.Track).Hidden;
             if(c.Kind is "Image" or "Video"){
                 Add("Crop…","",CropDialog,position);
+                if(c.Kind=="Video"){
+                    Add("Smart 9:16…","",()=>PortraitClick(this,e),position);
+                    Add("Import embedded subtitles…","",ImportEmbeddedSubtitles);
+                }
                 Add("Effects and filters…","",EffectsDialog,edit);
                 Add(c.CircleCrop?"Remove circular crop":"Circular webcam crop","",ToggleCircle,position);
                 Add("Place webcam in corner","",WebcamInset,position);

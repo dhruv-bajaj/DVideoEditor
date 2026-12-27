@@ -208,6 +208,10 @@ static partial class Engine
                         string angle=Seconds(b.Rotation*Math.PI/180);
                         string rotation=Math.Abs(b.Rotation)<.0001?"":$",rotate={angle}:ow=rotw({angle}):oh=roth({angle}):c=black@0";
                         string crop=b.CropW==1 && b.CropH==1?"":$"crop=iw*{Seconds(b.CropW)}:ih*{Seconds(b.CropH)}:iw*{Seconds(b.CropX)}:ih*{Seconds(b.CropY)},";
+                        if(c.Portrait is {} pathData){
+                            if(!pathData.Valid)throw new InvalidDataException("Invalid portrait data.");
+                            crop=pathData.Filter(b,c.Start+Math.Max(0,frame/30d-c.At)*c.Speed,c.Speed);
+                        }
                         var first=incoming?"trim=end_frame=1,":"";
                         if(c.GifPeriod>0 && !incoming){
                             double phase=(c.Start+Math.Max(0,frame/30d-c.At)*c.Speed)%c.GifPeriod;

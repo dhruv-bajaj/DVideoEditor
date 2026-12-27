@@ -30,8 +30,26 @@ public partial class Editor
     void TrackChanged(){
         Pause();DrawLane();UpdateInspector();RefreshPreview(true);ProjectChanged();
     }
+    void SelectTrackClips(int track){
+        Pause();
+        selection.Clear();
+        rangeAnchor=null;
+        Index=-1;
+        double time=PreviewTime;
+        for(int i=0;i<clips.Count;i++){
+            var clip=clips[i];
+            if(clip.Track!=track)continue;
+            selection.Add(i);
+            if(Index<0 || clip.At<clips[Index].At)Index=i;
+        }
+        Index=selection.FirstOrDefault(i=>clips[i].At<=time && time<clips[i].Until,Index);
+        DrawLane();UpdateInspector();RefreshPreview(true);
+        if(TextSelection)ShowLayer(this,new RoutedEventArgs());
+        Status.Text=Index<0?"No clips on this track":$"{selection.Count} selected on {TrackBy(track).Name}";
+    }
     void TrackMenu(TrackInfo track,Button button){
         var menu=new ContextMenu{PlacementTarget=button};
+        Option(menu,"Select all clips on track",()=>SelectTrackClips(track.Id));
         void Set(TrackInfo t){Remember();tracks[tracks.IndexOf(track)]=t;TrackChanged();}
         Option(menu,track.Locked?"Unlock":"Lock",()=>Set(track with{Locked=!track.Locked}));
         Option(menu,track.Muted?"Unmute":"Mute",()=>Set(track with{Muted=!track.Muted}));
@@ -81,7 +99,9 @@ public partial class Editor
         body.Children.Add(list);
         foreach(var scene in clips.Where(c=>c.Track==0).OrderBy(c=>c.At)){
             var panel=new StackPanel{Orientation=Orientation.Horizontal};
-            panel.Children.Add(new Image{Source=scene.Poster,Width=74,Height=44});
+            var thumb=new Image{Source=scene.Start>0?null:scene.Poster,Width=74,Height=44};
+            panel.Children.Add(thumb);
+            if(scene.Kind=="Video" && scene.Start>0)SetPicture(thumb,scene,()=>{});
             panel.Children.Add(new TextBlock{Text=$"{scene.Name}\n{Clock(scene.At)} – {Clock(scene.Until)}",Margin=new(8,4,0,4)});
             list.Items.Add(new ListBoxItem{Content=panel,Tag=clips.IndexOf(scene)});
         }

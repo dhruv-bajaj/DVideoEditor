@@ -4,6 +4,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
+using System.Runtime.InteropServices;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
@@ -17,6 +19,7 @@ public partial class Editor
         var source=c.Kind=="Image"?PreviewStill(c):c.Poster;
         if(source==null){Status.Text="Relink the source before cropping.";return;}
         var box=c.Bounds(projectWidth,projectHeight);
+        if(c.Portrait is {} path)box=path.At(box,c.Start+Math.Clamp(PreviewTime-c.At,0,c.Length)*c.Speed);
         var dialog=PanelDialog("Crop and frame",out var body,720);
         var bar=new DockPanel{Margin=new(0,0,0,12)};
         body.Children.Add(bar);
@@ -29,7 +32,7 @@ public partial class Editor
         var canvas=new Canvas{Width=w,Height=h,Background=Brushes.Black,IsManipulationEnabled=true,Cursor=Cursors.SizeAll};
         var stage=new Border{Height=stageHeight,Background=ColorOf("#0B1722"),CornerRadius=new(7),Child=canvas};
         body.Children.Add(stage);
-        var picture=new Image{Source=source,Width=w,Height=h,Stretch=Stretch.Fill};
+        var picture=new Image{Source=c.Kind=="Video" && c.Start>0?null:source,Width=w,Height=h,Stretch=Stretch.Fill};
         canvas.Children.Add(picture);
         var shade=new Path{Fill=Artwork.BrushFor("#A0061017")};
         var outline=new Path{Stroke=ColorOf("#83F4D4"),StrokeThickness=2};
@@ -49,6 +52,8 @@ public partial class Editor
         }).ToArray();
         foreach(var grip in grips)canvas.Children.Add(grip);
 
+        bool Portrait()=>Math.Abs(ratio-9d/16)<.0001 && Shape()=="Rectangle";
+        double displayScale=1;
         void Draw(){
             var frame=FrameMask.Create(Shape(),crop.Width,crop.Height);
             Geometry mask=new RectangleGeometry(crop);
@@ -63,6 +68,19 @@ public partial class Editor
                 Canvas.SetLeft(grips[i],crop.X+crop.Width*dx[i]/2-6);
                 Canvas.SetTop(grips[i],crop.Y+crop.Height*dy[i]/2-6);
             }
+            displayScale=Portrait()?Math.Min(w/crop.Width,h/crop.Height):1;
+            canvas.ClipToBounds=Portrait();
+            picture.Width=w*displayScale;picture.Height=h*displayScale;
+            Canvas.SetLeft(picture,Portrait()?w/2-(crop.X+crop.Width/2)*displayScale:0);
+            Canvas.SetTop(picture,Portrait()?h/2-(crop.Y+crop.Height/2)*displayScale:0);
+            foreach(var grip in grips)grip.Visibility=Portrait()?Visibility.Collapsed:Visibility.Visible;
+            if(Portrait()){
+                Rect fixedFrame=new((w-crop.Width*displayScale)/2,(h-crop.Height*displayScale)/2,crop.Width*displayScale,crop.Height*displayScale);
+                outline.Data=new RectangleGeometry(fixedFrame);
+                shade.Data=new CombinedGeometry(GeometryCombineMode.Exclude,new RectangleGeometry(area),outline.Data);
+                note.Text=$"9:16   ·   {displayScale:0.00}×   ·   Drag video inside the frame. Pinch or Ctrl + wheel to zoom.";
+                return;
+            }
             note.Text=$"Drag inside to reframe. Drag handles or pinch to resize. Ctrl + wheel zooms.   {crop.Width/w:P0} × {crop.Height/h:P0}";
         }
         void FitRatio(Rect bounds){
@@ -75,12 +93,17 @@ public partial class Editor
             crop=new Rect(Math.Clamp(r.X+dx,0,Math.Max(0,w-r.Width)),Math.Clamp(r.Y+dy,0,Math.Max(0,h-r.Height)),r.Width,r.Height);
             Draw();
         }
-        void Zoom(double factor){
+        void Zoom(double factor,Point? focus=null){
             if(!double.IsFinite(factor) || factor<=0)return;
             double max=Math.Min(w/crop.Width,h/crop.Height);
             double s=Math.Clamp(1/factor,Math.Min(max,min/Math.Min(crop.Width,crop.Height)),max);
             var next=new Rect(crop.X,crop.Y,crop.Width*s,crop.Height*s);
-            Move(next,(crop.Width-next.Width)/2,(crop.Height-next.Height)/2);
+            double u=.5,v=.5;
+            if(Portrait() && focus is Point pt){
+                u=Math.Clamp(.5+(pt.X-w/2)/(crop.Width*displayScale),0,1);
+                v=Math.Clamp(.5+(pt.Y-h/2)/(crop.Height*displayScale),0,1);
+            }
+            Move(next,(crop.Width-next.Width)*u,(crop.Height-next.Height)*v);
         }
         foreach(var (label,value) in new (string,double)[]{("Free",0),("16:9",16d/9),("9:16",9d/16),("1:1",1),("4:3",4d/3)}){
             AddAction(presets,label,()=>{
@@ -106,7 +129,10 @@ public partial class Editor
         canvas.MouseMove+=(_,e)=>{
             if(!canvas.IsMouseCaptured)return;
             var d=e.GetPosition(canvas)-anchor;
-            if(active<0){Move(start,d.X,d.Y);return;}
+            if(active<0){
+                double drag=Portrait()?-1/displayScale:1;
+                Move(start,d.X*drag,d.Y*drag);return;
+            }
             bool left=active is 0 or 6 or 7,top=active is 0 or 1 or 2;
             bool vertical=active is 1 or 5,horizontal=active is 3 or 7;
             double x=left?start.Right:start.X,y=top?start.Bottom:start.Y;
@@ -129,7 +155,7 @@ public partial class Editor
         };
         canvas.PreviewMouseWheel+=(_,e)=>{
             if(!Keyboard.Modifiers.HasFlag(ModifierKeys.Control))return;
-            Zoom(Math.Pow(1.12,e.Delta/120d));e.Handled=true;
+            Zoom(Math.Pow(1.12,e.Delta/120d),e.GetPosition(canvas));e.Handled=true;
         };
         canvas.ManipulationStarting+=(_,e)=>{
             e.ManipulationContainer=canvas;
@@ -138,14 +164,31 @@ public partial class Editor
         };
         canvas.ManipulationDelta+=(_,e)=>{
             var delta=e.DeltaManipulation;
-            Zoom(Math.Sqrt(delta.Scale.X*delta.Scale.Y));
-            Move(crop,delta.Translation.X,delta.Translation.Y);e.Handled=true;
+            Zoom(Math.Sqrt(delta.Scale.X*delta.Scale.Y),e.ManipulationOrigin);
+            double drag=Portrait()?-1/displayScale:1;
+            Move(crop,delta.Translation.X*drag,delta.Translation.Y*drag);e.Handled=true;
         };
+        double span=0;
+        IntPtr OnGesture(IntPtr hwnd,int msg,IntPtr wp,IntPtr lp,ref bool handled){
+            if(msg!=0x119 || canvas.AreAnyTouchesOver)return IntPtr.Zero;
+            var info=new GestureInfo{Size=(uint)Marshal.SizeOf<GestureInfo>()};
+            if(!GetGestureInfo(lp,ref info) || info.Id!=3)return IntPtr.Zero;
+            var pt=canvas.PointFromScreen(new Point(info.X,info.Y));
+            if(!area.Contains(pt))return IntPtr.Zero;
+            CloseGestureInfoHandle(lp);handled=true;
+            double distance=info.Argument & 0xffffffff;
+            if((info.Flags&1)!=0)span=0;
+            if(span>0 && distance>0)Zoom(distance/span,pt);
+            span=(info.Flags&4)!=0?0:distance;
+            return IntPtr.Zero;
+        }
+        dialog.SourceInitialized+=(_,_)=>HwndSource.FromHwnd(new WindowInteropHelper(dialog).Handle)?.AddHook(OnGesture);
         AddAction(actions,"Apply",()=>dialog.DialogResult=true).Style=(Style)FindResource("Primary");
         AddAction(actions,"Cancel",()=>dialog.DialogResult=false).IsCancel=true;
         AddAction(actions,"Reset",()=>{frames.SelectedIndex=0;crop=area;ratio=0;Draw();});
         AddAction(actions,"−",()=>Zoom(1/1.2)).ToolTip="Zoom out";
         AddAction(actions,"+",()=>Zoom(1.2)).ToolTip="Zoom in";
+        if(Shape()=="Rectangle" && Math.Abs(crop.Width/crop.Height-9d/16)<.002)ratio=9d/16;
         FitRatio(crop);
         if(c.Kind=="Video"){
             double sample=PreviewTime>=c.At && PreviewTime<c.Until?c.Start+(PreviewTime-c.At)*c.Speed:c.Start;
@@ -154,6 +197,6 @@ public partial class Editor
         if(dialog.ShowDialog()!=true || !ReferenceEquals(c,Current))return;
         var next=box with{CropX=Math.Max(0,crop.X/w),CropY=Math.Max(0,crop.Y/h),CropW=Math.Min(1,crop.Width/w),CropH=Math.Min(1,crop.Height/h),
             Cover=Shape()!="Rectangle"};
-        ModifyCurrent(c with{Box=next,CircleCrop=Shape()=="Circle",FrameShape=Shape()=="Circle"?"Rectangle":Shape()});
+        ModifyCurrent(c with{Box=next,Portrait=null,CircleCrop=Shape()=="Circle",FrameShape=Shape()=="Circle"?"Rectangle":Shape()});
     }
 }

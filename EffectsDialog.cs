@@ -31,7 +31,7 @@ public partial class Editor
         var sliders=new Slider[labels.Length];
         var readings=new TextBlock[labels.Length];
         var box=c.Bounds(projectWidth,projectHeight) with{X=0,Y=0,Rotation=0,Opacity=1};
-        ImageSource? source=c.Kind=="Image"?PreviewStill(c):c.Poster;
+        ImageSource? source=c.Kind=="Image"?PreviewStill(c):c.Start>0?null:c.Poster;
         bool changing=false;
         VisualAdjustments current=new();
         void Paint(bool original=false){
@@ -63,6 +63,7 @@ public partial class Editor
             slider.ValueChanged+=(_,_)=>Update();row.Children.Add(slider);
         }
         Set(c.Look??new());
+        if(c.Kind=="Video" && c.Start>0)dialog.Loaded+=async (_,_)=>{source=await PictureAtStart(c);Paint();};
         var actions=new WrapPanel{Margin=new(0,9,0,0)};body.Children.Add(actions);
         var compare=AddAction(actions,"Hold for original",()=>{});
         compare.PreviewMouseLeftButtonDown+=(_,_)=>Paint(true);

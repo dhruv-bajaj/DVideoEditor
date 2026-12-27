@@ -104,6 +104,9 @@ public partial class Editor
     void ModifyCurrent(Clip next){
         if(Current is not Clip old || !CanEdit() || TrackBy(old.Track).Hidden)return;
         if(old.PositionLocked && old.Box!=next.Box){Status.Text="Unlock position first";return;}
+        if(old.Portrait!=null && next.Portrait==old.Portrait && old.Box is {} before &&
+            (next.Box is not {} after || Math.Abs(before.CropX-after.CropX)+Math.Abs(before.CropY-after.CropY)+
+             Math.Abs(before.CropW-after.CropW)+Math.Abs(before.CropH-after.CropH)>Eps))next=next with{Portrait=null};
         if(next.Graphic && next.Art!=null)next=next with{DisplayName=next.Kind=="Shape"?next.Art.Shape:CueName(next.Art.Text)};
         if(next.Box?.IsValid()==false){Status.Text="Check the size, crop area and opacity.";return;}
         var edited=clips.ToList();edited[Index]=next;

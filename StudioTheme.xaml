@@ -79,6 +79,21 @@
   </Setter.Value></Setter>
  </Style>
  <ControlTemplate x:Key="RailZone" TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate>
+ <Style x:Key="CueRow" TargetType="ListViewItem">
+  <Setter Property="Foreground" Value="#EAF4F7"/>
+  <Setter Property="Background" Value="#10212B"/>
+  <Setter Property="Template"><Setter.Value>
+   <ControlTemplate TargetType="ListViewItem">
+    <Border Padding="0,6" Background="{TemplateBinding Background}" BorderThickness="0,0,0,1" BorderBrush="#273B46">
+     <GridViewRowPresenter Content="{TemplateBinding Content}" Columns="{Binding View.Columns,RelativeSource={RelativeSource AncestorType=ListView}}"/>
+    </Border>
+   </ControlTemplate>
+  </Setter.Value></Setter>
+  <Style.Triggers>
+   <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#254252"/></Trigger>
+   <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#285658"/><Setter Property="Foreground" Value="White"/></Trigger>
+  </Style.Triggers>
+ </Style>
  <Style TargetType="ScrollBar">
   <Setter Property="Width" Value="11"/><Setter Property="MinWidth" Value="0"/><Setter Property="Height" Value="Auto"/>
   <Setter Property="Template"><Setter.Value>

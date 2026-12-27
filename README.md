@@ -35,13 +35,14 @@ Both downloads include the .NET desktop runtime, FFmpeg and FFprobe. GitHub’s 
 - Trim by dragging clip edges or enter precise start, duration and source in/out values. Split, duplicate, cut, copy, paste, delete and close gaps from the right-click menu.
 - Select a range, toggle individual clips or drag a selection box. Move clips together, assign color labels, lock clips and rename or reorder tracks.
 - Turn on **Snap** to align clips with nearby edges and the playhead. Use **Ripple** to shift later clips after edits, or ripple-delete a selection to close the gaps.
-- Open **↗ Preview** or press **F10** for a resizable preview window. Drag it to a second display and keep editing on the main screen. Both views share the playhead and audio.
+- Switch between **Edit** and **Preview** tabs. Choose **↗ Pop out** or press **F10** for a resizable preview window. Drag it to a second display and keep editing on the main screen. Both views share the playhead and audio.
 - Set playback speed to 0.5×, 1×, 1.5× or 2×. Scrub the ruler, step through frames or check the result in full screen.
 
 ### Canvas, layers and cropping
 
 - Move, resize and rotate objects directly in the preview. Set exact dimensions, position, rotation and opacity in **Layers**. Use aspect locks, alignment guides and safe areas for precise placement.
 - Drag a layer above or below another, bring it to the front, send it to the back, hide it or lock its position. Visual stacking is independent of clip timing and audio.
+- Select a video up to five minutes long and choose **Smart 9:16**. The editor analyzes motion and detail locally, follows the subject and suggests a zoom. Scrub to review the framing. A landscape or square project opens as a separate portrait copy when you save it. For manual control choose **9:16** in Crop, drag to pan and pinch or use Ctrl + wheel to zoom.
 - Double-click a photo or video to crop freely or use 16:9, 9:16, 1:1 or 4:3. Fit or fill the canvas, set a photo as the background or extend its duration to match the audio.
 - Create a picture-in-picture video with a circular webcam crop. Drop media onto a shape to frame it as a rounded rectangle, heart, star or another silhouette.
 - Add shapes, lines, 15 built-in stickers, PNG overlays and looping GIFs. Customize fill and outline colors on shapes and built-in stickers.
@@ -55,6 +56,9 @@ Both downloads include the .NET desktop runtime, FFmpeg and FFprobe. GitHub’s 
 
 ### Titles, subtitles and animated lyrics
 
+- Right-click a video and choose **Import embedded subtitles…** to extract an editable text track in sync with the clip. Image-based subtitles require OCR and cannot be imported.
+- Open **Review cues** to compare caption placement and formatting with the most common settings or a reference cue. Jump to differences to correct them.
+- Right-click a clip and choose **Select all on track** to isolate a single layer. Center multiple captions or titles together, adjust their X and Y positions or change paragraph alignment in one operation.
 - Add titles and timed captions, import or export SRT subtitles, and edit individual cue text and timing.
 - Browse installed fonts, mark favorites or import TTF and OTF files. Start with 36 text presets, save custom styles and format individual words.
 - Combine outlines, gradients, hollow lettering, shadows, glow, depth, reflections, curves and letter spacing. Choose **Fit text**, **Full width** or **Layer** for backgrounds and adjust padding down to zero.
@@ -140,7 +144,7 @@ Use PowerShell 7 on Windows x64 with the .NET 10 SDK and Inno Setup 6.7.4. Run t
 ./packaging/Build-Release.ps1
 ```
 
-Use an empty `-OutputFolder` for repeat builds. For focused visual checks, run `./scripts/Test-R9.ps1 -AppFolder out/R10.3 -VisualOnly`. The full suite covers playback, timeline editing, captions, project recovery, update checks and media exports. Release packaging is local and does not automatically upload files. The Windows .NET Framework compiler builds the independent update helper. Official updates also require the publisher’s Windows signing key. See [update publishing](packaging/UPDATES.md).
+Use an empty `-OutputFolder` for repeat builds. For focused visual checks, run `./scripts/Test-R9.ps1 -AppFolder out/R10.4 -VisualOnly`. The full suite covers playback, timeline editing, captions, project recovery, update checks and media exports. Release packaging is local and does not automatically upload files. The Windows .NET Framework compiler builds the independent update helper. Official updates also require the publisher’s Windows signing key. See [update publishing](packaging/UPDATES.md).
 
 ## Source and notices
 

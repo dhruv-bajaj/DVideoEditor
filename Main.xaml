@@ -100,7 +100,7 @@
      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,7">
       <Button Content="☰  Media" Click="ToggleMediaPane" ToolTip="Show or hide the media library"/>
       <Button Content="Inspector  ☰" DockPanel.Dock="Right" Click="ToggleInspectorPane" ToolTip="Show or hide the inspector"/>
-      <Button x:Name="PopPreview" DockPanel.Dock="Right" Content="↗ Preview" Click="TogglePreview" ToolTip="Open or close a movable preview window (F10)"/>
+      <Button x:Name="PopPreview" DockPanel.Dock="Right" Content="↗ Pop out" Click="TogglePreview" ToolTip="Open or close a movable preview window (F10)"/>
       <TextBlock x:Name="Caption" Margin="7,0" VerticalAlignment="Center" TextAlignment="Center" Text="Preview" TextTrimming="CharacterEllipsis"/>
      </DockPanel>
      <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,8,0,0">
@@ -109,10 +109,14 @@
       <Button Content="+1f" Click="NextFrame"/><Button Content="⛶" Click="Fullscreen" ToolTip="Clean preview (F11) • Space to play, arrows to seek, Home to restart"/><TextBlock x:Name="Total" VerticalAlignment="Center" Text="0:00.0" Foreground="{StaticResource Muted}" FontSize="11" FontFamily="Consolas"/>
      </StackPanel>
        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,5">
+      <Button Content="Edit" x:Name="EditView" Click="SwitchPreviewTab" ToolTip="Edit on canvas"/>
+      <Button Content="Preview" x:Name="CleanView" Click="SwitchPreviewTab" ToolTip="Preview without editing handles"/>
+      <Button Content="Smart 9:16" Click="PortraitClick" ToolTip="Analyze the selected video for portrait framing (up to five minutes)"/>
       <Button Content="Text" Click="TextClick" ToolTip="Add a title or body text"/>
       <Button Content="Shape" Click="ShapeClick"/>
       <Button Content="Stickers" Click="StickersClick"/>
       <Button Content="Captions" Click="CaptionsClick"/>
+      <Button Content="Review cues" Click="ReviewClick" ToolTip="Check caption position and style"/>
       <Button Content="Voiceover" Click="Voiceover" ToolTip="Record microphone audio"/>
       <ComboBox x:Name="CanvasScale" HorizontalAlignment="Right" VerticalContentAlignment="Center" Width="74" Margin="3" ToolTip="Canvas zoom"/>
        </WrapPanel>
@@ -127,6 +131,9 @@
         </Grid>
        </Viewbox>
       </ScrollViewer>
+      <Grid Background="#091218" x:Name="CleanPreview" Visibility="Collapsed">
+       <Rectangle><Rectangle.Fill><VisualBrush Visual="{Binding ElementName=Stage}" Stretch="Uniform"/></Rectangle.Fill></Rectangle>
+      </Grid>
      </Grid>
     </DockPanel>
     <GridSplitter Grid.Column="3" Width="4" HorizontalAlignment="Stretch" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"/>

@@ -23,6 +23,8 @@ public partial class Editor
         public bool Warming,Running;
         public bool Opening, Buffering, Failed;
         public bool Active;
+        public int SeekGeneration;
+        public FrameworkElement? SeekStill;
     }
 
     readonly Dictionary<int, PreviewLayer> layers = new();
@@ -101,6 +103,7 @@ public partial class Editor
                     layer.Warming=false;
                     ResetHost(layer.Host!);
                     if(layer.Player!=null && !layer.Opening && !layer.Failed && playing && !layer.Running){
+                        GuardTrimSeek(layer,c.Start);
                         layer.Player.Play();layer.Running=true;
                         layer.Player.Position=TimeSpan.FromSeconds(Math.Clamp(c.Start+(time-c.At)*c.Speed,c.Start,c.End));
                     }
@@ -117,6 +120,8 @@ public partial class Editor
             if(c.GifPeriod>0 && layer.View is Canvas host && host.Children[0] is Image gif){
                 gif.Source=GifPreview.At(c,time);
             }
+            if(c.Portrait is {} path)
+                Composition.Position(layer.View,path.At(c.Bounds(projectWidth,projectHeight),c.Start+(time-c.At)*c.Speed));
             ApplyMotion(layer.View,c,time,projectWidth);
             if(!visible)layer.View.Opacity=0;
             if (layer.Player is MediaElement player && !layer.Failed)
@@ -199,7 +204,7 @@ public partial class Editor
                 layer.Opening = false;
                 player.SpeedRatio = c.Speed;
                 if(!playing)player.Pause();
-                Composition.Position(layer.View,box);
+                Composition.Position(layer.View,c.Portrait?.At(box,c.Start+Math.Max(0,PreviewTime-c.At)*c.Speed)??box);
                 if(layer.Warming){
                     player.Pause();
                     player.Position=TimeSpan.FromSeconds(c.Start);
@@ -246,7 +251,7 @@ public partial class Editor
                     // MediaOpened can precede the backend's initial position reset.
                     // Keep the sample visible while the decoder settles at the in-point.
                     await System.Threading.Tasks.Task.Delay(80);
-                    for(int retry=0;layer.Active && !layer.Failed && media.Position.TotalSeconds+.001<c.Start;retry++){
+                    for(int retry=0;layer.Active && !layer.Failed && media.Position.TotalSeconds+.001<layer.Clip.Start;retry++){
                         if(retry>=12){
                             Status.Text=$"Cannot seek to the trimmed start of {c.Name}. Showing its retained still.";
                             media.IsMuted=true;
@@ -255,13 +260,14 @@ public partial class Editor
                             SyncPreview(true);
                             return;
                         }
-                        double target=layer.Warming?c.Start:Math.Clamp(c.Start+(PreviewTime-c.At)*c.Speed,c.Start,c.End);
+                        var active=layer.Clip;
+                        double target=layer.Warming?active.Start:Math.Clamp(active.Start+(PreviewTime-active.At)*active.Speed,active.Start,active.End);
                         media.Position=TimeSpan.FromSeconds(target);
                         await System.Threading.Tasks.Task.Delay(80);
                     }
                     await System.Threading.Tasks.Task.Delay(35);
                     if(layer.Active && !layer.Failed){
-                        media.Visibility=Visibility.Visible;
+                        if(layer.SeekGeneration==0)media.Visibility=Visibility.Visible;
                         layer.Host.Children.Remove(still);
                     }
                 };
@@ -269,6 +275,43 @@ public partial class Editor
             media.Source = new Uri(c.FilePath);
             media.Pause();
         }
+    }
+
+    // WPF can briefly present the source keyframe during a seek, even after Position changes.
+    // Cover the decoder with a sample from the retained range until playback has settled.
+    async void GuardTrimSeek(PreviewLayer layer,double target){
+        if(layer.Player is not {} media || layer.Host is not {} host || layer.Clip.Start<=0 || layer.Failed)return;
+        int generation=++layer.SeekGeneration;
+        var clip=layer.Clip;
+        var sample=clip with{Start=Math.Clamp(target,clip.Start,Math.Max(clip.Start,clip.End-clip.Speed/30))};
+        media.Visibility=Visibility.Hidden;
+        if(!playing)await System.Threading.Tasks.Task.Delay(45);
+        if(!layer.Active || generation!=layer.SeekGeneration)return;
+        if(!playing){
+            var picture=await PictureAtStart(sample);
+            if(!layer.Active || generation!=layer.SeekGeneration || layer.Failed)return;
+            if(picture==null){
+                if(layer.SeekStill==null && media.Position.TotalSeconds>=clip.Start)media.Visibility=Visibility.Visible;
+                return;
+            }
+        }
+        if(layer.SeekStill!=null)host.Children.Remove(layer.SeekStill);
+        var still=layer.SeekStill=StillLayer(sample);
+        host.Children.Insert(1,still);
+        if(!playing)return;
+        for(int frames=0,retries=0;frames<3;){
+            await System.Threading.Tasks.Task.Delay(33);
+            if(!layer.Active || layer.Failed || generation!=layer.SeekGeneration)return;
+            if(media.Position.TotalSeconds+.001<clip.Start){
+                if(++retries>30)return;
+                media.Position=TimeSpan.FromSeconds(Math.Clamp(clip.Start+(PreviewTime-clip.At)*clip.Speed,clip.Start,clip.End));
+                frames=0;
+            }else frames++;
+            if(!playing)return;
+        }
+        host.Children.Remove(still);
+        layer.SeekStill=null;
+        media.Visibility=Visibility.Visible;
     }
 
     void FreezePlayers()
@@ -326,6 +369,7 @@ public partial class Editor
             var c = layer.Clip;
             double expected = Math.Clamp(c.Start + (PreviewTime - c.At) * c.Speed, c.Start, c.End);
             bool startingLayer=playing && !layer.Running;
+            if(!layer.Warming && (seek || startingLayer || start))GuardTrimSeek(layer,expected);
             if(!playing){player.Pause();layer.Running=false;}
             else if(startingLayer){player.Play();layer.Running=true;}
             if (seek || start || startingLayer || Math.Abs(player.Position.TotalSeconds - expected) > .10 * c.Speed)
@@ -368,6 +412,13 @@ public partial class Editor
         if (playing) Pause(); else StartPlayback();
     }
 
+    void SwitchPreviewTab(object sender,RoutedEventArgs e){
+        bool clean=sender==CleanView;
+        CleanPreview.Visibility=clean?Visibility.Visible:Visibility.Collapsed;
+        CleanView.Foreground=clean?ColorOf("#9CEFD5"):Brushes.White;
+        EditView.Foreground=clean?Brushes.White:ColorOf("#9CEFD5");
+        Rail.Focus();
+    }
     Window? floatingPreview;
     void TogglePreview(object sender,RoutedEventArgs e){
         if(floatingPreview!=null){floatingPreview.Close();return;}
@@ -436,7 +487,7 @@ public partial class Editor
             display.Loaded += (_, _) => display.WindowState = WindowState.Maximized;
             display.ShowDialog();
         }else{
-            display.Closed+=(_,_)=>{floatingPreview=null;PopPreview.Content="↗ Preview";};
+            display.Closed+=(_,_)=>{floatingPreview=null;PopPreview.Content="↗ Pop out";};
             display.SetBinding(IsEnabledProperty,new System.Windows.Data.Binding("IsEnabled"){Source=Workspace});
             display.Show();
         }

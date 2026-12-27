@@ -148,7 +148,7 @@ public partial class Editor
         AddAction(actions,"Replay",()=>Preview());
         AddAction(actions,"Preview exit",()=>Preview(true));
         AddAction(actions,"Remove motion",()=>{clear=true;dialog.DialogResult=true;});
-        var applyAll=AddAction(actions,AllStyleLabel,()=>{
+        var applyAll=AddAction(actions,c.Kind=="Caption"?"Animate all captions":"Animate all titles",()=>{
             if(!Read())return;
             all=true;dialog.DialogResult=true;
         });
