@@ -16,7 +16,7 @@ if($R9){
     Invoke-VisualTool @("-f","lavfi","-i","color=c=red:s=400x400","-frames:v","1","$folder/sample.png")
 }
 $process=Start-Process -FilePath $editorPath -WorkingDirectory $bin -ArgumentList $mode,('"'+$folder+'"') -WindowStyle Hidden -PassThru
-if(!$process.WaitForExit(90000)){$process.Kill();throw "Visual test timed out"}
+if(!$process.WaitForExit(180000)){$process.Kill();throw "Visual test timed out"}
 Get-Content "$folder/visuals.log"
 if($process.ExitCode -or !(Select-String -Path "$folder/visuals.log" -SimpleMatch "PASS webcam audio export" -Quiet)){throw "R8 checks incomplete"}
 Invoke-VisualTool @("-ss","0.5","-i","$folder/webcam.mp4","-frames:v","1","$folder/webcam.png")

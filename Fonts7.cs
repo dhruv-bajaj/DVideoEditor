@@ -28,6 +28,7 @@ public static partial class Artwork
         SortFonts();
     }
     static void SortFonts()=>FontsAvailable=families.Keys.OrderBy(n=>n,StringComparer.OrdinalIgnoreCase).ToArray();
+    internal static int FontRevision {get;private set;}
     static string ReadFamilies(string dir){
         var fonts=Fonts.GetFontFamilies(new Uri(Path.GetFullPath(dir)+Path.DirectorySeparatorChar));
         string? added=null;
@@ -36,6 +37,7 @@ public static partial class Artwork
             if(string.IsNullOrWhiteSpace(name))continue;
             string key=name+" (imported)";
             families[key]=family;
+            FontRevision++;
             added??=key;
         }
         return added??throw new InvalidDataException("Windows could not read a font family from this file.");

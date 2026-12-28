@@ -13,6 +13,11 @@ public partial class Editor
 
     // Keep release highlights local so they also work offline and in portable builds.
     static (string Title,string Text)[] Highlights(Version version)=>version.ToString() switch{
+        "10.6"=>[
+            ("Choose an encoder","Export MP4 or MOV with Auto, NVIDIA, AMD, Intel or CPU. Auto checks available hardware and favors CPU for short segments. WebM uses CPU."),
+            ("Preview a short export","Try a five-second sample at the playhead, export the span of selected clips or enter start and end times. Choose 24, 25, 30, 50 or 60 fps."),
+            ("Queue exports","Keep editing while snapshots render. Open Export → Queue & history to follow progress, cancel or retry. Pause takes effect after the current batch.")
+        ],
         "10.5"=>[
             ("Find your tools","Open Media, Text, Elements, Audio, Captions or Effects on the left. Click again to collapse the panel. Use the sun or moon beside Export to switch themes."),
             ("Edit in place","Double-click text on the canvas or format it with the floating toolbar. Search Captions, jump to a cue and edit its wording alongside the preview."),

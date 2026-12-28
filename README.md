@@ -83,7 +83,7 @@ Both downloads include the .NET desktop runtime, FFmpeg and FFprobe. GitHub’s 
 
 ### Local export
 
-Choose **Low**, **Medium** or **High** quality and **Project**, **Smaller** or **2K** resolution. Exports use SDR video at 30 fps and 48 kHz stereo audio.
+Choose **Low**, **Medium** or **High** quality and **Project**, **Smaller** or **2K** resolution. Choose 24, 25, 30 (default), 50 or 60 fps for SDR video with 48 kHz stereo audio. The editing timeline stays at 30 fps.
 
 | Format | Video codec | Audio codec |
 | --- | --- | --- |
@@ -92,7 +92,11 @@ Choose **Low**, **Medium** or **High** quality and **Project**, **Smaller** or *
 
 Maximum output is **2560 × 1440** landscape, **1440 × 2560** portrait or **1440 × 1440** square.
 
-Review estimated file size, available disk space, missing media and unfilled template slots before rendering. Choose **Keep editing** to continue working while a snapshot exports. Open **Export → History** to review the last 20 jobs or retry a previous snapshot with its original media.
+- For MP4 and MOV, **Auto** checks the available hardware and uses CPU for short segments. You can choose NVIDIA NVENC, AMD AMF, Intel Quick Sync or CPU. A compatible GPU and driver are required for hardware acceleration. WebM uses CPU.
+- Choose the entire project, a five-second sample at the playhead, a custom range or the time span of selected clips. Range exports include **all layers** in that interval. The editor checks the full project for missing media and unfilled slots.
+- **Advanced settings** offers hardware decoding, parallel rendering, Windows notifications and opening the destination folder automatically. Format, size, quality, frame rate and encoder preferences persist across launches. Each export starts with the full timeline selected.
+- Review estimated file size and disk space. Choose **Keep editing** to continue working on your project. Start another export to queue a snapshot. Open **Export → Queue & history** to inspect up to 20 jobs, remove a waiting export or retry a snapshot with its original files.
+- The monitor displays the encoder, elapsed time, estimated time remaining and speed. Pause takes effect between render batches. Finish or cancel active jobs before closing. Interrupted exports can be retried from the beginning.
 
 ## Keyboard and mouse shortcuts
 
@@ -120,7 +124,7 @@ The installer sets up the app for your Windows account, registers `.dvideo` proj
 
 **Upgrading from R10 through R10.2?** Run the latest Windows installer once to enable in-app updates. It reuses the existing installation folder for the same Windows account.
 
-From R10.3, open **Check for updates** (under **?** in R10.5) to control automatic checks and background downloads from GitHub. Choose **Update now** to save your work, install and reopen your project, or choose installation on exit. The installed app verifies signed release metadata and the installer hash before running Setup. Windows may still require confirmation. Portable users update by extracting a new ZIP.
+From R10.3, open **Check for updates** (under **?** from R10.5 onward) to control automatic checks and background downloads from GitHub. Choose **Update now** to save your work, install and reopen your project, or choose installation on exit. The installed app verifies signed release metadata and the installer hash before running Setup. Windows may still require confirmation. Portable users update by extracting a new ZIP.
 
 **What’s New** appears once for each new version. Reopen it from **? → What’s New**.
 
@@ -152,7 +156,7 @@ Use PowerShell 7 on Windows x64 with the .NET 10 SDK and Inno Setup 6.7.4. Run t
 ./packaging/Build-Release.ps1
 ```
 
-Use an empty `-OutputFolder` for repeat builds. For focused visual checks, run `./scripts/Test-R9.ps1 -AppFolder out/R10.5 -VisualOnly`. The full suite covers playback, timeline editing, captions, project recovery, update checks and media exports. Release packaging is local and does not automatically upload files. The Windows .NET Framework compiler builds the independent update helper. Official updates also require the publisher’s Windows signing key. See [update publishing](packaging/UPDATES.md).
+Use an empty `-OutputFolder` for repeat builds. For focused visual checks, run `./scripts/Test-R9.ps1 -AppFolder out/R10.6 -VisualOnly`. The full suite covers playback, timeline editing, captions, project recovery, update checks and media exports. Release packaging is local and does not automatically upload files. The Windows .NET Framework compiler builds the independent update helper. Official updates also require the publisher’s Windows signing key. See [update publishing](packaging/UPDATES.md).
 
 ## Source and notices
 

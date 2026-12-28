@@ -49,6 +49,9 @@ public partial class Editor
                 using(var output=File.Create(FileAt("workspace.png")))capture.Save(output);
                 projectName=previousName;
                 OpenTool("Media");
+                Assert(CheckExportDialog106(),"export ranges, storage and preferences");
+                await HardwareExport.CheckAsync(dir,Assert);
+                await Engine.CheckRender106(dir,video,Assert);
                 CheckTimeline105(Assert);
                 CheckInlineText(Assert);
                 await CheckEmbedded(dir,Assert);

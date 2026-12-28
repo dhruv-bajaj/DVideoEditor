@@ -216,7 +216,7 @@ public partial class Editor
         SaveState.Text="Not saved";
         autosave.Tick+=(_,_)=>{autosave.Stop();if(dirty)Persist(false);};
         Closing+=(_,args)=>{
-            if(exporting!=null){exporting.Cancel();args.Cancel=true;return;}
+            if(exporting!=null){RequestQueueClose();args.Cancel=true;return;}
             if(!Workspace.IsEnabled || recordingVoice || !CanLeave()){
                 if(pendingInstall is {Restart:true})pendingInstall=null;
                 args.Cancel=true;return;

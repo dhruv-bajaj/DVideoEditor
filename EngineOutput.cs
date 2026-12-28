@@ -17,6 +17,8 @@ static partial class Engine
     // so animation, rotation and opacity use the same pipeline as media clips.
     static void RasterizeLayer(Clip c,int pw,int ph,int width,int height,string path){
         var b=c.Bounds(pw,ph);
+        var key=new GraphicKey(c.Kind,c.Art,b.W,b.H,pw,ph,width,height,Artwork.FontRevision);
+        if(TryGraphic(key,out var cached)){File.WriteAllBytes(path,cached);return;}
         var size=new Size(b.W,b.H);
         var layer=Composition.Layout(c,b with{X=0,Y=0,Rotation=0,Opacity=1});
         layer.Measure(size);
@@ -28,11 +30,14 @@ static partial class Engine
         bitmap.Render(layer);
         var png=new PngBitmapEncoder();
         png.Frames.Add(BitmapFrame.Create(bitmap));
-        using var file=File.Create(path);
+        using var file=new MemoryStream();
         png.Save(file);
+        var data=file.ToArray();
+        File.WriteAllBytes(path,data);
+        RememberGraphic(key,data);
     }
 
-    static (string motion,string shift,string lift) MotionFilters(Clip c,int index,int width,double offset,bool freeze){
+    static (string motion,string shift,string lift) MotionFilters(Clip c,int index,int width,double offset,bool freeze,int fps){
         if(freeze || (c.Enter=="None" && c.Exit=="None"))return ("","","");
         double enter=c.Enter=="None"?0:c.EnterSeconds,exit=c.Exit=="None"?0:c.ExitSeconds;
         double factor=Math.Min(1,c.Length/(enter+exit));
@@ -62,8 +67,8 @@ static partial class Engine
         }
         bool soft=Has("Pop") || Has("Spin") || Has("Bounce") || Has("Flip");
         if(!soft && !Has("Fade") && !Has("Zoom") && !Has("Swing"))return ("",move,lift);
-        // Extend still graphics and short source tails so each frame evaluates at 30 Hz.
-        string filter=",tpad=stop_mode=clone:stop=-1,fps=30";
+        // Extend still graphics and short source tails so each frame evaluates at the selected rate.
+        string filter=$",tpad=stop_mode=clone:stop=-1,fps={fps}";
         if(Has("Fade") || soft){
             var name="colorchannelmixer@alpha"+index;
             string opacity="1-"+AmountFor("Fade","T");
@@ -87,7 +92,7 @@ static partial class Engine
         return (filter,move,lift);
     }
 
-    static async Task ValidateOutput(string path,int width,int height,long frames,CancellationToken token){
+    static async Task ValidateOutput(string path,int width,int height,long frames,CancellationToken token,int fps){
         using var doc=JsonDocument.Parse(await Execute("ffprobe",token,"-v","error","-count_packets","-show_entries",
             "format=duration:stream=codec_type,width,height,nb_read_packets,sample_rate,channels","-of","json",path));
         var streams=doc.RootElement.GetProperty("streams").EnumerateArray().ToArray();
@@ -97,7 +102,7 @@ static partial class Engine
             video.GetProperty("nb_read_packets").GetString()!=frames.ToString(CultureInfo.InvariantCulture) ||
             audio.GetProperty("sample_rate").GetString()!="48000" || audio.GetProperty("channels").GetInt32()!=2 ||
             !double.TryParse(doc.RootElement.GetProperty("format").GetProperty("duration").GetString(),
-                NumberStyles.Float,CultureInfo.InvariantCulture,out double seconds) || Math.Abs(seconds-frames/30d)>.04)
+                NumberStyles.Float,CultureInfo.InvariantCulture,out double seconds) || Math.Abs(seconds-frames/(double)fps)>.04)
             throw new InvalidDataException("The rendered video failed its size, audio or duration check. The previous file is unchanged.");
     }
 }

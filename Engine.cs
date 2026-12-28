@@ -110,7 +110,8 @@ static partial class Engine
 
     public static async Task Render(Clip[] clips,string destination,int width=1920,int height=1080,
         string background="#141521",string quality="Medium",CancellationToken token=default,int projectWidth=0,int projectHeight=0,
-        IProgress<double>? progress=null, Action? beforeCommit=null)
+        IProgress<double>? progress=null, Action? beforeCommit=null,ExportOptions? options=null,
+        Action<string>? reportEncoder=null,Func<CancellationToken,Task>? waitIfPaused=null)
     {
         if(projectWidth==0)projectWidth=width;
         if(projectHeight==0)projectHeight=height;
@@ -125,10 +126,8 @@ static partial class Engine
         string extension=Path.GetExtension(destination).ToLowerInvariant();
         if(extension is not (".mp4" or ".mov" or ".webm"))throw new ArgumentException("Use MP4, MOV or WebM.");
         bool webm=extension==".webm";
-        var (crf,audioRate)=quality switch{
-            "Low"=>(webm?"42":"29","96k"),
-            "Medium"=>(webm?"32":"23","160k"),
-            "High"=>(webm?"24":"17","256k"),
+        string audioRate=quality switch{
+            "Low"=>"96k","Medium"=>"160k","High"=>"256k",
             _=>throw new ArgumentException("Choose Low, Medium or High quality.")
         };
         destination=Path.GetFullPath(destination);
@@ -144,35 +143,44 @@ static partial class Engine
                 throw new InvalidDataException("Invalid clip range or speed.");
         }
 
-        // Each span has one fixed set of inputs. Only decode active tracks,
-        // regardless of how many clips the entire project contains.
-        static long Frame(double t)=>(long)Math.Round(t*30,MidpointRounding.AwayFromZero);
-        var spans=clips.Select(c=>(clip:c,start:Frame(c.At),stop:Math.Max(Frame(c.At)+1,Frame(c.At+c.Length))))
-            .OrderBy(s=>s.clip.ZOrder).ThenBy(s=>s.clip.Track).ToArray();
-        var cuts=spans.SelectMany(s=>new[]{s.start,s.stop}).Concat(spans.Where(s=>s.clip.Transition!="None")
-            .Select(s=>Math.Max(s.start,s.stop-Frame(TransitionFx.Length(s.clip))))).Append(0L).Distinct().Order().ToArray();
+        options??=new(Encoder:"CPU",Parallel:false);
+        int fps=options.Fps;
+        var (spans,cuts)=Plan(clips,options,waitIfPaused!=null);
+        long total=cuts[^1]-cuts[0];
+        bool shortAuto=options.Encoder=="Auto" && total<10L*fps*(cuts.Length-1);
+        var encoder=await HardwareExport.ResolveAsync(shortAuto?"CPU":options.Encoder,webm,width,height,token);
+        bool decode=options.HardwareDecode && encoder!="CPU";
+        bool direct=cuts.Length==2;
+        int cores=Environment.ProcessorCount;
+        int workers=options.Parallel && !direct && cores>=8 && width*height<=1920*1080 &&
+            !spans.Any(s=>TextMotion.Active(s.clip)) && encoder=="CPU" ? 2:1;
+        int threads=Math.Clamp(cores/workers,2,16);
         string folder=Path.Combine(Path.GetTempPath(),"DVideoEditor-"+Guid.NewGuid());
         string output=Path.Combine(Path.GetDirectoryName(destination)!,Guid.NewGuid()+extension);
         Directory.CreateDirectory(folder);
         try{
             var images=new System.Collections.Generic.Dictionary<Clip,string>();
             var masks=new System.Collections.Generic.Dictionary<(string,int,int),string>();
-            foreach(var c in clips.Where(c=>c.Graphic && !c.Hidden && !c.LayerHidden && !TextMotion.Active(c))){
+            // Materialize only the artwork in the current batch, after the pause checkpoint.
+            async Task PrepareGraphic(Clip c){
+                if(images.ContainsKey(c))return;
                 token.ThrowIfCancellationRequested();
                 var png=Path.Combine(folder,Guid.NewGuid()+".png");
                 RasterizeLayer(c,projectWidth,projectHeight,width,height,png);
                 images[c]=png;
                 await Task.Yield();
             }
-            var manifest=new System.Collections.Generic.List<string>();
-            for(int part=0;part<cuts.Length-1;part++){
+            var manifest=new string[cuts.Length-1];
+            long completed=0;
+            async Task RenderPart(int part){
                 token.ThrowIfCancellationRequested();
                 long frame=cuts[part];
-                string length=Seconds((cuts[part+1]-frame)/30d);
+                long frames=cuts[part+1]-frame;
+                string length=Seconds(frames/(double)fps);
                 string name=part+(webm?".mkv":".mov");
                 var args=new System.Collections.Generic.List<string>{
-                    "-nostdin","-v","error","-filter_complex_threads","2","-progress","pipe:1","-nostats",
-                    "-f","lavfi","-i",$"color=c=0x{background[1..]}:s={width}x{height}:r=30",
+                    "-y","-nostdin","-v","error","-filter_complex_threads",Math.Clamp(threads/2,1,6).ToString(),"-progress","pipe:1","-nostats",
+                    "-f","lavfi","-i",$"color=c=0x{background[1..]}:s={width}x{height}:r={fps}",
                     "-f","lavfi","-i","anullsrc=r=48000:cl=stereo"
                 };
                 var filters=new System.Collections.Generic.List<string>();
@@ -180,22 +188,24 @@ static partial class Engine
                 var textInputs=new System.Collections.Generic.List<TextInput>();
                 int index=2,voices=0;
                 string visual="[0:v]",mix="[1:a]";
-                foreach(var span in spans){
-                    if(span.start>frame || span.stop<=frame)continue;
+                var active=spans.Where(s=>s.start<cuts[part+1] && s.stop>frame).ToArray();
+                foreach(var span in active){
                     var c=span.clip;
                     bool draw=!c.Hidden && !c.LayerHidden && (c.Graphic || c.Kind is "Image" or "Video");
                     bool sound=AudioMix.Audible(c);
                     if(!draw && !sound)continue;
+                    if(c.Graphic && !TextMotion.Active(c))await PrepareGraphic(c);
                     if(c.GifPeriod>0)args.AddRange(["-stream_loop","-1","-ignore_loop","1"]);
                     if(!c.Graphic && c.Kind!="Image"){
-                        double offset=c.Start+(frame-span.start)/30d*c.Speed;
+                        if(decode && draw && c.Kind=="Video")args.AddRange(HardwareExport.DecodeArgs(encoder));
+                        double offset=c.Start+(frame-span.start)/(double)fps*c.Speed;
                         args.AddRange(["-ss",Seconds(offset),"-t",Seconds(Math.Max(0.000001,c.End-offset))]);
                     }
                     if(c.Graphic && TextMotion.Active(c)){
-                        var input=new TextInput(c,projectWidth,projectHeight,width,height,frame,cuts[part+1]);
+                        var input=new TextInput(c,projectWidth,projectHeight,width,height,frame,cuts[part+1],fps);
                         textInputs.Add(input);
                         input.AddArguments(args);
-                    }else args.AddRange(["-threads","2","-i",c.Graphic?images[c]:Path.GetFullPath(c.FilePath)]);
+                    }else args.AddRange(["-threads",c.Graphic?"1":Math.Clamp(threads/Math.Max(2,active.Length),1,6).ToString(),"-i",c.Graphic?images[c]:Path.GetFullPath(c.FilePath)]);
                     string Overlay(Clip c,int index,string source,bool incoming){
                         var b=c.Bounds(projectWidth,projectHeight);
                         double sx=(double)width/projectWidth,sy=(double)height/projectHeight;
@@ -210,14 +220,23 @@ static partial class Engine
                         string crop=b.CropW==1 && b.CropH==1?"":$"crop=iw*{Seconds(b.CropW)}:ih*{Seconds(b.CropH)}:iw*{Seconds(b.CropX)}:ih*{Seconds(b.CropY)},";
                         if(c.Portrait is {} pathData){
                             if(!pathData.Valid)throw new InvalidDataException("Invalid portrait data.");
-                            crop=pathData.Filter(b,c.Start+Math.Max(0,frame/30d-c.At)*c.Speed,c.Speed);
+                            crop=pathData.Filter(b,c.Start+Math.Max(0,frame/(double)fps-c.At)*c.Speed,c.Speed);
                         }
                         var first=incoming?"trim=end_frame=1,":"";
                         if(c.GifPeriod>0 && !incoming){
-                            double phase=(c.Start+Math.Max(0,frame/30d-c.At)*c.Speed)%c.GifPeriod;
-                            first=$"fps=30,trim=start={Seconds(phase)},";
+                            double phase=(c.Start+Math.Max(0,frame/(double)fps-c.At)*c.Speed)%c.GifPeriod;
+                            first=$"fps={fps},trim=start={Seconds(phase)},";
                         }
-                        var (motion,shift,lift)=MotionFilters(c,index,width,frame/30d-c.At,incoming);
+                        var (motion,shift,lift)=MotionFilters(c,index,width,frame/(double)fps-c.At,incoming,fps);
+                        // An unmodified full-frame base video needs neither an RGBA conversion nor an overlay.
+                        if(source=="[0:v]" && !incoming && c.Kind=="Video" && c.Box==null && c.Portrait==null &&
+                           c.Look==null && shape=="Rectangle" && c.Enter=="None" && c.Exit=="None" && c.Transition=="None"){
+                            filters.Add($"[{index}:V:0]settb=AVTB,setpts=(PTS-STARTPTS)/{Seconds(c.Speed)},"+
+                                $"scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1,"+
+                                $"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color={background},fps={fps}:round=up:eof_action=pass,"+
+                                $"tpad=stop_mode=clone:stop=-1,format=yuv420p[v{index}]");
+                            return $"[v{index}]";
+                        }
                         filters.Add($"[{index}:V:0]{first}settb=AVTB,setpts=(PTS-STARTPTS)/{Seconds(c.Speed)},format=rgba,{crop}"+
                             $"scale={w}:{h}:force_original_aspect_ratio={fit}:reset_sar=1,format=rgba,{bound}{c.Look?.Filter(sx)},colorchannelmixer=aa={Seconds(b.Opacity)}[base{index}]");
                         if(shape!="Rectangle"){
@@ -238,20 +257,22 @@ static partial class Engine
                         // Keep dynamically scaled frames in RGBA until overlay. An automatic YUV conversion
                         // here otherwise resamples every frame back to the first frame's dimensions.
                         string blend=motion.Contains("scale=")?":format=rgb":"";
-                        filters.Add($"{source}[fg{index}]overlay={Seconds((b.X+b.W/2)*sx)}-w/2{shift}:{Seconds((b.Y+b.H/2)*sy)}-h/2{lift}{blend}:eof_action=repeat[v{index}]");
+                        string window=span.TimedOverlay && (span.start>frame || span.stop<cuts[part+1])?
+                            $":enable='between(n,{Math.Max(0,span.start-frame)},{span.stop-frame-1})'":"";
+                        filters.Add($"{source}[fg{index}]overlay={Seconds((b.X+b.W/2)*sx)}-w/2{shift}:{Seconds((b.Y+b.H/2)*sy)}-h/2{lift}{blend}:eof_action=repeat{window}[v{index}]");
                         return $"[v{index}]";
                     }
                     if(sound){
                         // Playback rate changes pitch as it does in a rate-adjusted source.
                         int rate=(int)Math.Round(48000*c.Speed);
                         filters.Add($"[{index}:a:0]asetpts=PTS-STARTPTS,aresample=48000,asetrate={rate},"+
-                            $"aresample=48000,aformat=channel_layouts=stereo{AudioMix.Filter(c,clips,(frame-span.start)/30d)}[a{index}]");
+                            $"aresample=48000,aformat=channel_layouts=stereo{AudioMix.Filter(c,clips,(frame-span.start)/(double)fps)}[a{index}]");
                         mix+=$"[a{index}]";
                         voices++;
                     }
                     if(draw){
                         var next=c.Transition=="None"?null:clips.FirstOrDefault(n=>!n.Hidden && !n.LayerHidden && TransitionFx.Adjacent(c,n));
-                        long duration=Math.Max(1,Frame(TransitionFx.Length(c)));
+                        long duration=Math.Max(1,Frame(TransitionFx.Length(c),fps));
                         long start=span.stop-duration;
                         if(next==null || cuts[part+1]<=start)visual=Overlay(c,index,visual,false);
                         else{
@@ -263,7 +284,7 @@ static partial class Engine
                             args.AddRange(["-threads","2","-i",Path.GetFullPath(next.FilePath)]);
                             string left=Overlay(c,index,$"[left{index}]",false);
                             string right=Overlay(next,index+1,$"[right{index}]",true);
-                            filters.Add(TransitionGraph(c,left,right,index,duration/30d,(start-frame)/30d));
+                            filters.Add(TransitionGraph(c,left,right,index,duration/(double)fps,(start-frame)/(double)fps));
                             visual=$"[fx{index}]";
                             index++;
                         }
@@ -277,38 +298,62 @@ static partial class Engine
                 if(voices>0)filters.Add($"{mix}amix=inputs={voices+1}:duration=first:normalize=0[mix]");
                 if(filters.Count>0){
                     // Keep expression-heavy motion graphs outside the Windows command line limit.
-                    var graph=Path.Combine(folder,"filters.txt");
+                    var graph=Path.Combine(folder,part+".txt");
                     await File.WriteAllTextAsync(graph,string.Join(";",filters),token);
                     args.AddRange(["-/filter_complex",graph]);
                 }
                 args.AddRange(["-map",visual=="[0:v]"?"0:v:0":visual,"-map",voices>0?"[mix]":"1:a:0","-t",length]);
-                if(webm)args.AddRange(["-c:v","libvpx-vp9","-b:v","0","-row-mt","1","-cpu-used","4"]);
-                else args.AddRange(["-c:v","libx264","-preset","veryfast","-bf","0"]);
-                args.AddRange(["-crf",crf,"-pix_fmt","yuv420p","-ac","2","-ar","48000","-c:a","pcm_s16le",Path.Combine(folder,name)]);
+                args.AddRange(HardwareExport.EncodeArgs(encoder,webm,quality,threads));
+                args.AddRange(["-ac","2","-ar","48000"]);
+                if(direct){
+                    args.AddRange(["-c:a",webm?"libopus":"aac","-b:a",audioRate]);
+                    if(!webm)args.AddRange(["-movflags","+faststart"]);
+                    args.Add(output);
+                }else args.AddRange(["-c:a","pcm_s16le",Path.Combine(folder,name)]);
+                long previous=0;
+                void Advance(long n){
+                    n=Math.Clamp(n,previous,frames);
+                    long done=Interlocked.Add(ref completed,n-previous);
+                    previous=n;
+                    progress?.Report(done/(double)(total+1));
+                }
                 try{
-                    await RenderSegment(textInputs,token,args.ToArray(),n=>
-                        progress?.Report(Math.Min(frame+n,cuts[part+1])/(double)(cuts[^1]+1)));
+                    await RenderSegment(textInputs,token,args.ToArray(),Advance);
+                    Advance(frames);
                 }catch(IOException ex){
                     var names=spans.Where(s=>s.start<=frame && frame<s.stop).Select(s=>s.clip.Name);
-                    throw new IOException($"Render failed at {frame/30d:0.##} s ({string.Join(", ",names)}). {ex.Message}",ex);
+                    throw new IOException($"Render failed at {frame/(double)fps:0.##} s ({string.Join(", ",names)}). {ex.Message}",ex);
                 }
                 // FFmpeg resolves relative concat entries as URLs, truncating
                 // folders containing '#' (including some Windows temp paths).
                 var segment=Path.Combine(folder,name).Replace('\\','/').Replace("'","'\\''");
-                manifest.Add($"file '{segment}'");
-                manifest.Add("duration "+length);
+                manifest[part]=$"file '{segment}'\nduration {length}";
             }
-
-            // Encode audio once to avoid adding encoder delay at every cut.
-            progress?.Report(1);
-            string list=Path.Combine(folder,"list.txt");
-            await File.WriteAllLinesAsync(list,manifest,token);
-            var join=new System.Collections.Generic.List<string>{"-nostdin","-v","error","-f","concat","-safe","0","-i",list,
-                "-c:v","copy","-c:a",webm?"libopus":"aac","-b:a",audioRate,"-t",Seconds(cuts[^1]/30d)};
-            if(!webm)join.AddRange(["-movflags","+faststart"]);
-            join.Add(output);
-            await Execute("ffmpeg",token,join.ToArray());
-            await ValidateOutput(output,width,height,cuts[^1],token);
+            async Task Encode(){
+                reportEncoder?.Invoke(encoder);
+                await RunParts(manifest.Length,workers,RenderPart,waitIfPaused,token);
+                progress?.Report(1);
+                if(!direct){
+                    // A single audio encode avoids successive encoder delays at joins.
+                    string list=Path.Combine(folder,"list.txt");
+                    await File.WriteAllLinesAsync(list,manifest,token);
+                    var join=new System.Collections.Generic.List<string>{"-y","-nostdin","-v","error","-f","concat","-safe","0","-i",list,
+                        "-c:v","copy","-c:a",webm?"libopus":"aac","-b:a",audioRate,"-t",Seconds(total/(double)fps)};
+                    if(!webm)join.AddRange(["-movflags","+faststart"]);
+                    join.Add(output);
+                    await Execute("ffmpeg",token,join.ToArray());
+                }
+                await ValidateOutput(output,width,height,total,token,fps);
+            }
+            while(true){
+                try{await Encode();break;}
+                catch(Exception ex) when(encoder!="CPU" && !token.IsCancellationRequested && ex is IOException or InvalidDataException){
+                    // Never concatenate streams from different encoders. Restart the snapshot.
+                    if(decode)decode=false;
+                    else encoder="CPU";
+                    completed=0;progress?.Report(0);
+                }
+            }
             token.ThrowIfCancellationRequested();
             beforeCommit?.Invoke();
             token.ThrowIfCancellationRequested();
