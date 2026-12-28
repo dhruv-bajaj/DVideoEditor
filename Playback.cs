@@ -145,9 +145,21 @@ public partial class Editor
     void ReleaseLayer(PreviewLayer layer)
     {
         layer.Active = false;
-        layer.AudioPlayer?.Close();
+        if(layer.AudioPlayer is {} sound){
+            sound.IsMuted=true;
+            sound.Pause();
+            if(IsLoaded)ClosePausedAudio(sound);
+            else sound.Close();
+        }
         if (layer.Player is MediaElement player) player.Close();
         if (layer.Host != null) Stage.Children.Remove(layer.Host);
+    }
+
+    // Closing WPF audio and video in the same teardown can stall the next
+    // MediaOpened callbacks. The old sound is already muted, paused and inactive.
+    static async void ClosePausedAudio(MediaPlayer sound){
+        await System.Threading.Tasks.Task.Delay(400);
+        sound.Close();
     }
 
     void OpenLayer(PreviewLayer layer)
