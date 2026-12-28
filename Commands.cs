@@ -121,6 +121,7 @@ public partial class Editor
         var group=selection.Select(i=>clips[i]).ToList();
         Add("Select all on track","",()=>SelectTrackClips(c.Track));
         bool one=group.Count==1,edit=!group.Any(Locked);
+        if(!one && c.Kind is "Video" or "Image")Add("Crop and reframe…","",CropDialog,!Locked(c) && !c.PositionLocked);
         if(!one && TextSelection){
             Add("Animate text…","",()=>MotionClick(this,e),edit);
             Add("Styles and effects…","",StyleGallery,edit);
@@ -130,7 +131,8 @@ public partial class Editor
         if(one){
             bool position=edit && !c.PositionLocked && !TrackBy(c.Track).Hidden;
             if(c.Kind is "Image" or "Video"){
-                Add("Crop…","",CropDialog,position);
+                Add("Crop and reframe…","",CropDialog,position);
+                Add("Free crop and shapes…","",FreeCropDialog,position);
                 if(c.Kind=="Video"){
                     Add("Smart 9:16…","",()=>PortraitClick(this,e),position);
                     Add("Import embedded subtitles…","",ImportEmbeddedSubtitles);

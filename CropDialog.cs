@@ -13,7 +13,7 @@ using System.Windows.Shapes;
 namespace Luma;
 public partial class Editor
 {
-    void CropDialog(){
+    void FreeCropDialog(){
         if(!CanEdit() || Current is not Clip {Kind:"Image" or "Video"} c)return;
         if(c.PositionLocked){Status.Text="Unlock position before cropping.";return;}
         var source=c.Kind=="Image"?PreviewStill(c):c.Poster;
@@ -197,6 +197,6 @@ public partial class Editor
         if(dialog.ShowDialog()!=true || !ReferenceEquals(c,Current))return;
         var next=box with{CropX=Math.Max(0,crop.X/w),CropY=Math.Max(0,crop.Y/h),CropW=Math.Min(1,crop.Width/w),CropH=Math.Min(1,crop.Height/h),
             Cover=Shape()!="Rectangle"};
-        ModifyCurrent(c with{Box=next,Portrait=null,CircleCrop=Shape()=="Circle",FrameShape=Shape()=="Circle"?"Rectangle":Shape()});
+        ModifyCurrent(c with{Box=next,Frame=null,Portrait=null,CircleCrop=Shape()=="Circle",FrameShape=Shape()=="Circle"?"Rectangle":Shape()});
     }
 }

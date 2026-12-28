@@ -69,7 +69,7 @@ public partial class Editor
         left.FilePath==right.FilePath && left.Speed==right.Speed &&
         Math.Abs(left.Until-right.At)<Eps && Math.Abs(left.End-right.Start)<Eps &&
         (left.Kind=="Audio" || (left.Kind=="Video" && left.Transition=="None" &&
-            left.Box==right.Box && left.Look==right.Look && left.CircleCrop==right.CircleCrop &&
+            left.Frame==right.Frame && left.Box==right.Box && left.Look==right.Look && left.CircleCrop==right.CircleCrop &&
             left.FrameShape==right.FrameShape));
 
     void RefreshPreview(bool force = false)
@@ -117,7 +117,7 @@ public partial class Editor
             if (layer.View == null) continue;
             visualRank+=2;
             if(layer.Host!=null && Panel.GetZIndex(layer.Host)!=visualRank)Panel.SetZIndex(layer.Host,visualRank);
-            if(c.GifPeriod>0 && layer.View is Canvas host && host.Children[0] is Image gif){
+            if(c.GifPeriod>0 && layer.View is Canvas host && Composition.Source(host) is Image gif){
                 gif.Source=GifPreview.At(c,time);
             }
             if(c.Portrait is {} path)
@@ -387,7 +387,7 @@ public partial class Editor
         bool wasPlaying=playing;
         playing = false;
         FreezePlayers();
-        PlayButton.Content = "▶";
+        PlayButton.Content = "Play";
         Handles.Visibility=Visibility.Visible;
         if(wasPlaying && IsLoaded)UpdateCanvasTools();
     }
@@ -402,7 +402,7 @@ public partial class Editor
         }
         playing = true;
         RefreshContextBar();
-        PlayButton.Content = "Ⅱ";
+        PlayButton.Content = "Pause";
         RefreshPreview(true);
         ShowHead(true);
     }
@@ -461,12 +461,13 @@ public partial class Editor
             AddAction(bar,"−1f",()=>SeekProject(cursor-1d/30));
             var play=AddAction(bar,"Play",()=>Play(display,new RoutedEventArgs()));
             play.SetBinding(ContentControl.ContentProperty,new System.Windows.Data.Binding("Content"){Source=PlayButton});
+            play.ContentTemplate=PlayButton.ContentTemplate;
             play.Width=52;
             AddAction(bar,"+1f",()=>SeekProject(cursor+1d/30));
             AddAction(bar,"Close",display.Close);
             root.Children.Add(bar);root.Children.Add(screen);
             display.Content=root;
-            PopPreview.Content="Close preview";
+            PopPreview.Content="Close";
         }
         display.PreviewKeyDown += (_, key) =>
         {
@@ -489,7 +490,7 @@ public partial class Editor
             display.Loaded += (_, _) => display.WindowState = WindowState.Maximized;
             display.ShowDialog();
         }else{
-            display.Closed+=(_,_)=>{floatingPreview=null;PopPreview.Content="↗ Pop out";};
+            display.Closed+=(_,_)=>{floatingPreview=null;PopPreview.Content="PopOut";};
             display.SetBinding(IsEnabledProperty,new System.Windows.Data.Binding("IsEnabled"){Source=Workspace});
             display.Show();
         }

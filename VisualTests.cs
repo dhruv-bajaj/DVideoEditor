@@ -52,6 +52,10 @@ public partial class Editor
                 Assert(CheckExportDialog106(),"export ranges, storage and preferences");
                 await HardwareExport.CheckAsync(dir,Assert);
                 await Engine.CheckRender106(dir,video,Assert);
+                CheckCanvasRatio(dir,Assert);
+                CheckBackdropMedia(Assert);
+                await CheckFraming107(dir,Assert);
+                Dialog("reframe",CropDialog);
                 CheckTimeline105(Assert);
                 CheckInlineText(Assert);
                 await CheckEmbedded(dir,Assert);

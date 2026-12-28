@@ -13,6 +13,11 @@ public partial class Editor
 
     // Keep release highlights local so they also work offline and in portable builds.
     static (string Title,string Text)[] Highlights(Version version)=>version.ToString() switch{
+        "10.7"=>[
+            ("Resize your project","Click the ratio above the preview to change canvas size. Keep layer placement, fit or fill the new canvas. Resize in place with undo or save a copy."),
+            ("Frame just one segment","Split at both ends, select the middle clip and open Crop. Choose 9:16, Fit or Fill and drag to position. Add a color, blur, photo or video behind it."),
+            ("Refresh your workspace","Try the revised light theme, clearer dropdown arrows and new toolbar icons. Dark remains the default.")
+        ],
         "10.6"=>[
             ("Choose an encoder","Export MP4 or MOV with Auto, NVIDIA, AMD, Intel or CPU. Auto checks available hardware and favors CPU for short segments. WebM uses CPU."),
             ("Preview a short export","Try a five-second sample at the playhead, export the span of selected clips or enter start and end times. Choose 24, 25, 30, 50 or 60 fps."),

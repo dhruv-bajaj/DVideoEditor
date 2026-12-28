@@ -19,12 +19,7 @@ public partial class Editor
     CancellationTokenSource? exporting;
     Window? exportMonitor;
 
-    static (int width,int height) ExportSize(int w,int h,int choice){
-        if((w,h) is not ((1920,1080) or (1080,1920) or (1080,1080)))
-            throw new ArgumentException("Unsupported project dimensions.");
-        int scale=choice switch{0=>3,1=>2,2=>4,_=>throw new ArgumentOutOfRangeException(nameof(choice))};
-        return (w*scale/3,h*scale/3);
-    }
+    static (int width,int height) ExportSize(int w,int h,int choice)=>CanvasExportSize(w,h,choice);
     static (int index,string error,string[] warnings) InspectExport(SavedProject doc){
         var warnings=new HashSet<string>();
         if(doc.Timeline.Count==0)return (-1,"Add a clip before exporting.",[]);
@@ -37,7 +32,7 @@ public partial class Editor
             if(!string.IsNullOrEmpty(c.Slot))return (i,$"Replace the media placeholder for {c.Name}.",[]);
             if(c.SourceFile && (c.Missing || !File.Exists(c.FilePath)))
                 return (i,$"Relink {c.Name} in the media library.",[]);
-            if(!tracksById.TryGetValue(c.Track,out var t) || c.Box?.IsValid()==false ||
+            if(!tracksById.TryGetValue(c.Track,out var t) || c.Box?.IsValid()==false || c.Frame?.Valid==false ||
                !double.IsFinite(c.Until) || c.At<0 || c.Start<0 || c.End>c.Duration+.01 ||
                c.Length<1d/30-Eps || c.Speed is not (.5 or 1 or 1.5 or 2))
                 return (i,$"Check timing and source bounds for {c.Name}.",[]);

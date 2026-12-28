@@ -8,12 +8,12 @@ public partial class Editor
 {
     readonly List<Clip> assets=new();
     record HistoryEntry(string Name,string Color,Clip[] Media,Clip[] Sequence,int Selected,double Time,
-        TrackInfo[] Tracks,int[] Selection);
+        TrackInfo[] Tracks,int[] Selection,int Width,int Height);
     readonly List<HistoryEntry> undoHistory=new(), redoHistory=new();
     bool restoring;
 
     HistoryEntry HistoryEntryNow()=>new(projectName,background,assets.ToArray(),clips.ToArray(),Index,cursor,
-        tracks.ToArray(),selection.ToArray());
+        tracks.ToArray(),selection.ToArray(),projectWidth,projectHeight);
 
     void Remember(){
         if(restoring)return;
@@ -31,6 +31,8 @@ public partial class Editor
         from.RemoveAt(from.Count-1);
         projectName=state.Name;
         background=state.Color;
+        projectWidth=state.Width;
+        projectHeight=state.Height;
         RestoreEditor(state.Media,state.Sequence,state.Selected,state.Time,state.Tracks,state.Selection);
         if(!testing)ProjectChanged();
         Status.Text=status;
@@ -73,6 +75,8 @@ public partial class Editor
     void UpdateStage(){
         Stage.Width=projectWidth;
         Stage.Height=projectHeight;
+        CanvasRatio.Content=CanvasRatioLabel(projectWidth,projectHeight);
+        CanvasRatio.ToolTip=$"Resize canvas · {projectWidth} × {projectHeight}";
         Stage.Background=ColorOf(background);
         ProjectName.Text=projectName;
         Title=$"{projectName} — DVideoEditor R{InstalledRelease}";

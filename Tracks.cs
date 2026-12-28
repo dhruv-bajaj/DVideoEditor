@@ -62,7 +62,7 @@ public partial class Editor
         var title=new Button{
             Height=Row<50?20:24,Padding=new(0),Margin=new(2,0,0,0),Foreground=ink,Background=Brushes.Transparent,
             ToolTip=track.Name+"  ·  Select all, rename or arrange track",
-            Content=new StackPanel{Orientation=Orientation.Horizontal,Children={label,new TextBlock{Text="⋯",FontSize=14}}}
+            Content=new StackPanel{Orientation=Orientation.Horizontal,Children={label,new StudioIcon{Symbol="More",Width=14,Height=14}}}
         };
         AutomationProperties.SetName(title,track.Name+" track options");
         title.Click+=(_,_)=>TrackMenu(track,title);
@@ -71,19 +71,18 @@ public partial class Editor
         var tools=new StackPanel{Orientation=Orientation.Horizontal,Margin=new(6,0,0,0)};
         stack.Children.Add(tools);
         void Toggle(string glyph,string action,bool active,TrackInfo next){
-            var button=new Button{Width=31,Height=Row<50?21:25,Padding=new(0),Margin=new(0,0,3,0),Content=glyph,
-                FontFamily=new FontFamily(glyph=="S"?"Segoe UI":"Segoe MDL2 Assets"),FontSize=13,
+            var button=new Button{Width=31,Height=Row<50?21:25,Padding=new(0),Margin=new(0,0,3,0),Content=glyph=="S"?glyph:new StudioIcon{Symbol=glyph,Width=16,Height=16},FontSize=13,
                 FontWeight=glyph=="S"?FontWeights.Bold:FontWeights.Normal,
                 ToolTip=action+"  ·  "+track.Name,
-                Background=active?LaneColor("#9CEFD5","#086956"):Brushes.Transparent,
-                Foreground=active?LaneColor("#112D2A","#FFFFFF"):LaneColor("#C3CEDD","#37475B")};
+                Background=active?LaneColor("#9CEFD5","#4942CE"):Brushes.Transparent,
+                Foreground=active?LaneColor("#112D2A","#FFFFFF"):LaneColor("#C3CEDD","#414B6D")};
             AutomationProperties.SetName(button,action+" "+track.Name);
             button.Click+=(_,_)=>UpdateTrack(track,next);
             tools.Children.Add(button);
         }
-        Toggle(track.Locked?"\uE72E":"\uE785",track.Locked?"Unlock":"Lock",track.Locked,track with{Locked=!track.Locked});
-        if(track.Id>=0)Toggle(track.Hidden?"\uED1A":"\uE7B3",track.Hidden?"Show":"Hide",track.Hidden,track with{Hidden=!track.Hidden});
-        Toggle(track.Muted?"\uE74F":"\uE995",track.Muted?"Unmute":"Mute",track.Muted,track with{Muted=!track.Muted});
+        Toggle(track.Locked?"Lock":"Unlock",track.Locked?"Unlock":"Lock",track.Locked,track with{Locked=!track.Locked});
+        if(track.Id>=0)Toggle(track.Hidden?"Hidden":"Visible",track.Hidden?"Show":"Hide",track.Hidden,track with{Hidden=!track.Hidden});
+        Toggle(track.Muted?"Muted":"Volume",track.Muted?"Unmute":"Mute",track.Muted,track with{Muted=!track.Muted});
         Toggle("S",track.Solo?"Clear solo":"Solo",track.Solo,track with{Solo=!track.Solo});
         return stack;
     }

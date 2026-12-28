@@ -68,12 +68,15 @@ public partial class Editor
         if(drawnHeight!=Row || drawnLight!=LightTheme || !drawnTracks.SequenceEqual(rows)){
             drawnHeight=Row;drawnLight=LightTheme;drawnTracks=rows;
             Labels.Children.Clear();
-            Labels.Background=LaneColor("#171F2C","#F3F6FA");
+            Labels.Background=LaneColor("#171F2C","#F7F8FE");
             foreach(var track in rows)Labels.Children.Add(TrackHeader(track));
-            var corner=new DockPanel{Width=151,Height=Ruler,Background=LaneColor("#111823","#E8EDF4")};
+            var corner=new DockPanel{Width=151,Height=Ruler,Background=LaneColor("#111823","#F1F2FA")};
             var ink=LaneColor("#CAD7E5","#38495D");
-            var size=new Button{Content=(Row switch{42=>"Compact",72=>"Tall",_=>"Normal"})+" ▾",
+            var heightLabel=Row switch{42=>"Compact",72=>"Tall",_=>"Normal"};
+            var size=new Button{Content=new StackPanel{Orientation=Orientation.Horizontal,Children={
+                new TextBlock{Text=heightLabel},new StudioIcon{Symbol="Down",Width=12,Height=12,Margin=new(2,0,0,0)}}},
                 FontSize=11,Foreground=ink,Background=Brushes.Transparent,Margin=new(0,2,3,2),Padding=new(4,0,4,0),ToolTip="Change track height"};
+            System.Windows.Automation.AutomationProperties.SetName(size,"Track height · "+heightLabel);
             size.Click+=(_,_)=>{
                 var menu=new ContextMenu{PlacementTarget=size,Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom};
                 foreach(var (title,height) in new[]{("Compact",42),("Normal",54),("Tall",72)}){
@@ -155,8 +158,8 @@ public partial class Editor
         double left=Rail.HorizontalOffset,right=left+Rail.ViewportWidth,top=Rail.VerticalOffset;
         TrackHeaders(rows,top);
         ghost.Height=Row-4;
-        head.Background=cap.Fill=LaneColor("#77F2C1","#007461");
-        var ruler=LaneColor("#111823","#E8EDF4");
+        head.Background=cap.Fill=LaneColor("#77F2C1","#4942CE");
+        var ruler=LaneColor("#111823","#F1F2FA");
         var marks=LaneColor("#798EA3","#73839B");
         var numbers=LaneColor("#C5D2E2","#364559");
         Lane.Height=Ruler+Row*rows.Length;
@@ -165,7 +168,7 @@ public partial class Editor
         for(int r=0;r<rows.Length;r++){
             var track=rows[r];
             double y=Ruler+r*Row;
-            Put(new Border{Width=Rail.ViewportWidth+20,Height=Row-4,Background=track.Id<0?LaneColor("#192D30","#DFEFEA"):LaneColor("#202B3A","#E2E9F2"),
+            Put(new Border{Width=Rail.ViewportWidth+20,Height=Row-4,Background=track.Id<0?LaneColor("#192D30","#E6F5F2"):LaneColor("#202B3A","#E2E6F4"),
                 ToolTip="Drag to select clips  ·  Shift for range  ·  Ctrl to toggle  ·  Right-click for options",CornerRadius=new(6)},Math.Max(Pad,left-10),y+2);
             if(!TimelineIndex.Has(track.Id))
                 Put(new TextBlock{Foreground=numbers,Text=track.Id<0?"Drop audio here":track.Id==0?"Import media or drop a clip here":"Drop a video or image here"},left+24,y+Row/2-9);
@@ -196,14 +199,14 @@ public partial class Editor
                 DrawWaveform(strip,c with{Start=c.Start+trim/Scale*c.Speed,End=c.Start+(trim+displayWidth)/Scale*c.Speed},
                     displayWidth,0,displayWidth);
             var color=c.LabelColor is { Length:7 } hex && hex[0]=='#' && hex.Skip(1).All(Uri.IsHexDigit)?ColorOf(hex):null;
-            var accent=active?LaneColor("#77F2C1","#007461"):color??LaneColor("#445369","#A8B9CC");
+            var accent=active?LaneColor("#77F2C1","#4942CE"):color??LaneColor("#445369","#A8B9CC");
             if(color!=null)strip.Children.Add(new Border{Height=5,VerticalAlignment=VerticalAlignment.Top,Background=color});
             string label=c.Graphic?$"{c.Name}   {c.Length:0.##}s":$"{(c.Muted?"Muted · ":"")}{c.Speed:0.#}×   {c.Length:0.##}s   {c.Name}";
             if(c.IsLocked)label="Locked · "+label;
             var tint=c.Kind switch{
-                "Background"=>ColorOf(background),"Caption"=>LaneColor("#BDAAF4","#DCD0FF"),
+                "Background"=>ColorOf(background),"Caption"=>LaneColor("#BDAAF4","#D6CCFF"),
                 "Shape"=>LaneColor("#F9B68E","#FFDABA"),"Text"=>LaneColor("#8CC6FA","#BEE0FF"),
-                "Audio"=>LaneColor("#113C33","#D3F2E9"),_=>LaneColor("#254558","#D7E5F4")};
+                "Audio"=>LaneColor("#113C33","#CEF1E9"),_=>LaneColor("#254558","#D7E5F4")};
             bool graphic=c.Graphic && !c.Missing;
             bool audio=c.Kind=="Audio" && !c.Missing;
             if(displayWidth>24){
@@ -230,7 +233,7 @@ public partial class Editor
             bool applied=c.Transition!="None";
             var transition=new Button{
                 Content=applied?"◩":"+",Width=22,Height=22,FontSize=15,Padding=new(0),Margin=new(0),
-                Background=applied?LaneColor("#9CEFD5","#007461"):ruler,Foreground=applied?LaneColor("#10212B","#FFFFFF"):numbers,
+                Background=applied?LaneColor("#9CEFD5","#4942CE"):ruler,Foreground=applied?LaneColor("#10212B","#FFFFFF"):numbers,
                 ToolTip=(applied?$"{c.Transition}  ·  {c.TransitionSeconds:0.##} s":"Add transition")+"  ·  Ctrl+T"
             };
             transition.Click+=(_,_)=>EditTransition(index);

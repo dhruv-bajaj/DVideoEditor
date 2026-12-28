@@ -237,7 +237,25 @@ static partial class Engine
                                 $"tpad=stop_mode=clone:stop=-1,format=yuv420p[v{index}]");
                             return $"[v{index}]";
                         }
-                        filters.Add($"[{index}:V:0]{first}settb=AVTB,setpts=(PTS-STARTPTS)/{Seconds(c.Speed)},format=rgba,{crop}"+
+                        string input=$"[{index}:V:0]{first}settb=AVTB,setpts=(PTS-STARTPTS)/{Seconds(c.Speed)},format=rgba";
+                        if(c.Frame is {} framing){
+                            if(!framing.Valid)throw new InvalidDataException("Invalid clip frame.");
+                            int fw=Math.Clamp((int)Math.Round(framing.W*w),1,w),fh=Math.Clamp((int)Math.Round(framing.H*h),1,h);
+                            int x=Math.Clamp((int)Math.Round(framing.X*w),0,w-fw),y=Math.Clamp((int)Math.Round(framing.Y*h),0,h-fh);
+                            string front=$"{crop}scale={fw}:{fh}:reset_sar=1,format=rgba{c.Look?.Filter(sx)}";
+                            string finish=$"format=rgba,colorchannelmixer=aa={Seconds(b.Opacity)}[base{index}]";
+                            if(framing.Backdrop=="Blur"){
+                                int extra=(int)Math.Round(framing.Blur*sx*1.5);
+                                filters.Add($"{input}"+$",split=2[under{index}][over{index}]");
+                                filters.Add($"[under{index}]scale={w+2*extra}:{h+2*extra}:force_original_aspect_ratio=increase:reset_sar=1,"+
+                                    $"crop={w+2*extra}:{h+2*extra},format=gbrap,gblur=sigma={Seconds(Math.Max(.1,framing.Blur*sx/3))}:steps=2,crop={w}:{h},format=rgba[blurred{index}]");
+                                filters.Add($"[over{index}]{front}[framed{index}]");
+                                filters.Add($"[blurred{index}][framed{index}]overlay={x}:{y}:format=rgb,{finish}");
+                            }else{
+                                string pad=framing.Backdrop=="Color"?framing.Color:"black@0";
+                                filters.Add($"{input},{front},format=rgba,pad={w}:{h}:{x}:{y}:color={pad},{finish}");
+                            }
+                        }else filters.Add($"{input},{crop}"+
                             $"scale={w}:{h}:force_original_aspect_ratio={fit}:reset_sar=1,format=rgba,{bound}{c.Look?.Filter(sx)},colorchannelmixer=aa={Seconds(b.Opacity)}[base{index}]");
                         if(shape!="Rectangle"){
                             // Share one static mask per size and shape across segments.

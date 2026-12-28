@@ -22,7 +22,7 @@ Both downloads include the .NET desktop runtime, FFmpeg and FFprobe. GitHub’s 
 ### Workspace and appearance
 
 - **Dark is the default.** Use the sun or moon beside **Export** to change themes. The editor saves this choice locally and keeps project colors unchanged.
-- Use the left sidebar for **Media**, **Text**, **Elements**, **Audio**, **Captions** and **Effects**. Click an active tool again to hide its panel. Use the button beside **Pop out** to hide or show the inspector.
+- Use the left sidebar for **Media**, **Text**, **Elements**, **Audio**, **Captions** and **Effects**. Click an active tool again to hide its panel. Use the split-panel button beside the outward arrow to hide or show the inspector.
 - Open **File** for project actions, templates and resizing. Click the project name to rename it. Select a clip to see the relevant controls on the right.
 - Double-click text on the canvas to edit it. The floating toolbar offers font, size, formatting, alignment, color and animation.
 
@@ -30,7 +30,7 @@ Both downloads include the .NET desktop runtime, FFmpeg and FFprobe. GitHub’s 
 
 - Start with a blank **16:9 landscape**, **9:16 portrait** or **1:1 square** canvas. Set the background color, resize the workspace panels or collapse them for more preview space.
 - Preview four editable templates. Create a project from a template or insert its scenes into an existing edit. Replace media placeholders and customize text, colors and timing.
-- Use **File → Resize copy** to preview another aspect ratio and save a separate copy. For example, turn a landscape edit into a portrait video while keeping the original project.
+- Click the ratio above the preview or use **File → Resize canvas**. Choose 16:9, 9:16, 1:1, 4:5, 4:3, 21:9 or custom even dimensions up to 2560 × 1440 in either orientation. Keep the layer layout, fit or fill. Resize in place with undo or save a resized copy.
 - Drag video, audio, images and animated GIFs from File Explorer. Search by filename, filter by media type, switch between cards and lists, preview assets and reuse them across scenes.
 - Save local `.dvideo` projects, reopen recent edits, rename or duplicate projects, and import older `.luma` files. Autosave, crash recovery and up to 100 undo steps help protect your work.
 
@@ -43,7 +43,7 @@ Both downloads include the .NET desktop runtime, FFmpeg and FFprobe. GitHub’s 
 - Trim by dragging clip edges or enter precise start, duration and source in/out values. Split, duplicate, cut, copy, paste, delete and close gaps from the right-click menu.
 - Select a range, toggle individual clips or drag a selection box. Move clips together, assign color labels, lock clips and rename or reorder tracks.
 - Turn on **Snap** to align clips with nearby edges and the playhead. Use **Ripple** to shift later clips after edits, or ripple-delete a selection to close the gaps.
-- Switch between **Edit** and **Preview** tabs. Choose **↗ Pop out** or press **F10** for a resizable preview window. Drag it to a second display and keep editing on the main screen. Both views share the playhead and audio.
+- Switch between **Edit** and **Preview** tabs. Choose the outward arrow or press **F10** for a resizable preview window. Drag it to a second display and keep editing on the main screen. Both views share the playhead and audio.
 - Set playback speed to 0.5×, 1×, 1.5× or 2×. Scrub the ruler, step through frames or check the result in full screen.
 
 ### Canvas, layers and cropping
@@ -51,7 +51,9 @@ Both downloads include the .NET desktop runtime, FFmpeg and FFprobe. GitHub’s 
 - Move, resize and rotate objects directly in the preview. Set exact dimensions, position, rotation and opacity in **Layers**. Use aspect locks, alignment guides and safe areas for precise placement.
 - Drag a layer above or below another, bring it to the front, send it to the back, hide it or lock its position. Visual stacking is independent of clip timing and audio.
 - Select a video up to five minutes long and choose **Smart 9:16**. The editor analyzes motion and detail locally, follows the subject and suggests a zoom. Scrub to review the framing. A landscape or square project opens as a separate portrait copy when you save it. For manual control choose **9:16** in Crop, drag to pan and pinch or use Ctrl + wheel to zoom.
-- Double-click a photo or video to crop freely or use 16:9, 9:16, 1:1 or 4:3. Fit or fill the canvas, set a photo as the background or extend its duration to match the audio.
+- To keep all of a landscape video in a vertical project, choose **9:16 → Fit all media** when resizing the canvas. Double-click the clip to zoom out to 10%, drag to reposition, and choose a color, blur, image or video background.
+- To frame just one section vertically, split at both ends and choose **Crop → 9:16 → Fill** on the middle clip. The output canvas stays the same size. Apply framing to one clip, selected clips, a track or all videos. Image and video backgrounds are independent timeline layers.
+- Use **Free crop and shapes** for a custom rectangle or mask. Set a photo as the background or extend its duration to match the audio.
 - Create a picture-in-picture video with a circular webcam crop. Drop media onto a shape to frame it as a rounded rectangle, heart, star or another silhouette.
 - Add shapes, lines, 15 built-in stickers, PNG overlays and looping GIFs. Customize fill and outline colors on shapes and built-in stickers.
 
@@ -156,7 +158,7 @@ Use PowerShell 7 on Windows x64 with the .NET 10 SDK and Inno Setup 6.7.4. Run t
 ./packaging/Build-Release.ps1
 ```
 
-Use an empty `-OutputFolder` for repeat builds. For focused visual checks, run `./scripts/Test-R9.ps1 -AppFolder out/R10.6 -VisualOnly`. The full suite covers playback, timeline editing, captions, project recovery, update checks and media exports. Release packaging is local and does not automatically upload files. The Windows .NET Framework compiler builds the independent update helper. Official updates also require the publisher’s Windows signing key. See [update publishing](packaging/UPDATES.md).
+Use an empty `-OutputFolder` for repeat builds. For focused visual checks, run `./scripts/Test-R9.ps1 -AppFolder out/R10.7 -VisualOnly`. The full suite covers playback, timeline editing, captions, project recovery, update checks and media exports. Release packaging is local and does not automatically upload files. The Windows .NET Framework compiler builds the independent update helper. Official updates also require the publisher’s Windows signing key. See [update publishing](packaging/UPDATES.md).
 
 ## Source and notices
 

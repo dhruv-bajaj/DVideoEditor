@@ -181,7 +181,7 @@ public partial class Editor {
         };
         if(dialog.ShowDialog()!=true || result==null || !ReferenceEquals(Current,c))return;
         var box=PortraitBox(result,zoom.Value,c.Start) with{Opacity=c.Bounds(projectWidth,projectHeight).Opacity};
-        var next=c with{Box=box,Portrait=result.Path,CircleCrop=false,FrameShape="Rectangle"};
+        var next=c with{Box=box,Frame=null,Portrait=result.Path,CircleCrop=false,FrameShape="Rectangle"};
         if(copy){
             var doc=Reframed(1080,1920);
             doc.Timeline[Index]=next;

@@ -55,6 +55,8 @@ public partial class Editor
            doc.Tracks.Select(t=>t.Id).Distinct().Count()!=doc.Tracks.Count)
             throw new InvalidDataException("Invalid project tracks.");
         foreach(var c in doc.Timeline.Concat(doc.Media)){
+            if(c.Frame is {} framing && (!framing.Valid || c.Kind is not ("Video" or "Image") || c.Box==null))
+                throw new InvalidDataException("Invalid framing for "+c.Name);
             if(c.Portrait!=null && (!c.Portrait.Valid || c.Kind!="Video" || c.Box==null || !c.Box.IsValid()))
                 throw new InvalidDataException("Invalid portrait tracking for "+c.Name);
             if(!FrameMask.Names.Contains(c.FrameShape))throw new InvalidDataException("Invalid frame for "+c.Name);
@@ -102,7 +104,7 @@ public partial class Editor
         }
         var doc=JsonSerializer.Deserialize<SavedProject>(text)??throw new InvalidDataException();
         if(doc.SchemaVersion is not (1 or 2 or 3 or 4 or 5 or 6 or 7 or 8 or 9) || doc.Media==null || doc.Timeline==null || doc.Name==null ||
-           (doc.Width,doc.Height) is not ((1920,1080) or (1080,1920) or (1080,1080)) ||
+           !ValidCanvasSize(doc.Width,doc.Height) ||
            doc.Background==null || !System.Text.RegularExpressions.Regex.IsMatch(doc.Background,"^#[a-fA-F0-9]{6}$"))
             throw new InvalidDataException("Unsupported or invalid DVideoEditor project.");
         if(doc.SchemaVersion==1)doc=UpgradeSequence(doc);

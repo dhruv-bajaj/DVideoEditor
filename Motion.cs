@@ -51,7 +51,7 @@ public partial class Editor
         var dialog=PanelDialog("Animate layer",out var body,480);
         var stage=new Canvas{Width=projectWidth,Height=projectHeight,ClipToBounds=true,Background=ColorOf(background)};
         var view=Composition.Layout(c,c.Bounds(projectWidth,projectHeight),c.Graphic?null:new Image{Source=c.Poster,Stretch=Stretch.Fill});
-        if(c.Kind=="Video" && c.Start>0 && view is Canvas canvas && canvas.Children[0] is Image image){
+        if(c.Kind=="Video" && c.Start>0 && view is Canvas canvas && Composition.Source(canvas) is Image image){
             image.Source=null;
             SetPicture(image,c,()=>Composition.Position(view,c.Bounds(projectWidth,projectHeight)));
         }

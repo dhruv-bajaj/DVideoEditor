@@ -18,13 +18,30 @@ public sealed record TransformSpec(double X,double Y,double W,double H,double Ro
 
 static class Composition
 {
+    internal static FrameworkElement Source(Canvas host)=>host.Children[0] is Canvas inner && inner.Tag is Framing?
+        (FrameworkElement)inner.Children[0]:(FrameworkElement)host.Children[0];
+
     public static void Position(FrameworkElement view,TransformSpec box){
         view.Width=box.W;view.Height=box.H;
         Canvas.SetLeft(view,box.X);Canvas.SetTop(view,box.Y);
         view.RenderTransformOrigin=new Point(.5,.5);
         view.RenderTransform=new RotateTransform(box.Rotation);
         view.Opacity=box.Opacity;
-        if(view is Canvas canvas && canvas.Children.Count>0 && canvas.Children[0] is FrameworkElement media){
+        if(view is Canvas canvas && canvas.Children.Count>0){
+            var media=Source(canvas);
+            if(canvas.Tag is Clip {Frame:{} frame} && canvas.Children[0] is Canvas mask){
+                double fw=box.W*frame.W,fh=box.H*frame.H;
+                mask.Width=fw;mask.Height=fh;
+                Canvas.SetLeft(mask,box.W*frame.X);Canvas.SetTop(mask,box.H*frame.Y);
+                media.Width=fw/box.CropW;media.Height=fh/box.CropH;
+                Canvas.SetLeft(media,-box.CropX*media.Width);Canvas.SetTop(media,-box.CropY*media.Height);
+                if(canvas.Children.Count>1 && canvas.Children[1] is FrameworkElement fill){
+                    double extra=frame.Blur*1.5;
+                    fill.Width=box.W+extra*2;fill.Height=box.H+extra*2;
+                    Canvas.SetLeft(fill,-extra);Canvas.SetTop(fill,-extra);
+                }
+                return;
+            }
             bool circular=canvas.Tag is Clip {CircleCrop:true};
             double diameter=Math.Min(box.W,box.H);
             canvas.Clip=canvas.Tag is Clip c?FrameMask.Create(FrameMask.Name(c),box.W,box.H):null;
@@ -45,7 +62,17 @@ static class Composition
         FrameworkElement element;
         if(c.Graphic)element=new Grid{ClipToBounds=true,Children={Artwork.Create(c,box)}};
         else{
-            element=new Canvas{Tag=c,ClipToBounds=true,Children={source!}};
+            if(c.Frame is {} frame){
+                var mask=new Canvas{ClipToBounds=true,Tag=frame,Children={source!}};
+                var host=new Canvas{Tag=c,ClipToBounds=true,Children={mask}};
+                if(frame.Backdrop=="Color")host.Background=Artwork.BrushFor(frame.Color);
+                if(frame.Backdrop=="Blur"){
+                    var fill=new Border{Background=new VisualBrush(source){Stretch=Stretch.UniformToFill,AutoLayoutContent=false},
+                        Effect=new System.Windows.Media.Effects.BlurEffect{Radius=frame.Blur}};
+                    Panel.SetZIndex(fill,-1);host.Children.Add(fill);
+                }
+                element=host;
+            }else element=new Canvas{Tag=c,ClipToBounds=true,Children={source!}};
             if(c.Look is {} look)look.Apply(source!,element);
         }
         Position(element,box);
@@ -105,6 +132,7 @@ public partial class Editor
     void ModifyCurrent(Clip next){
         if(Current is not Clip old || !CanEdit() || TrackBy(old.Track).Hidden)return;
         if(old.PositionLocked && old.Box!=next.Box){Status.Text="Unlock position first";return;}
+        if(next.Box==null)next=next with{Frame=null,Portrait=null};
         if(old.Portrait!=null && next.Portrait==old.Portrait && old.Box is {} before &&
             (next.Box is not {} after || Math.Abs(before.CropX-after.CropX)+Math.Abs(before.CropY-after.CropY)+
              Math.Abs(before.CropW-after.CropW)+Math.Abs(before.CropH-after.CropH)>Eps))next=next with{Portrait=null};

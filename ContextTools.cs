@@ -109,7 +109,7 @@ public partial class Editor
     }
     void FitMedia(bool cover){
         if(Current is Clip c && c.Kind is "Video" or "Image")
-            ModifyCurrent(c with{Box=new(0,0,projectWidth,projectHeight,Opacity:c.Box?.Opacity??1,Cover:cover)});
+            ModifyCurrent(c with{Portrait=null,Frame=null,Box=new(0,0,projectWidth,projectHeight,Opacity:c.Box?.Opacity??1,Cover:cover)});
     }
     void SetImageBackground(){
         if(Current is not Clip {Kind:"Image"} c || !CanEdit())return;

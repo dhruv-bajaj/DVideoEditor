@@ -21,15 +21,29 @@ public partial class Editor
         double cx=(b.X+b.W/2)/w*newW,cy=(b.Y+b.H/2)/h*newH;
         return c with{
             Box=b with{X=cx-width/2,Y=cy-height/2,W=width,H=height},
-            Art=c.Art is ArtSpec style?style with{FontSize=style.FontSize*fit,StrokeWidth=style.StrokeWidth*fit}:null
+            Art=c.Art is ArtSpec style?style with{
+                FontSize=Math.Clamp(style.FontSize*fit,1,1024),
+                StrokeWidth=Math.Min(512,style.StrokeWidth*fit),
+                PadX=Math.Min(512,style.PadX*fit),PadY=Math.Min(512,style.PadY*fit)
+            }:null
         };
     }
 
-    SavedProject Reframed(int w,int h){
-        var original=Snapshot();
+    enum CanvasLayout { Keep,Fit,Fill }
+    SavedProject Reframed(int w,int h)=>Reframed(Snapshot(),w,h,CanvasLayout.Keep);
+    static SavedProject Reframed(SavedProject original,int w,int h,CanvasLayout layout){
+        Clip ResizeLayer(Clip c){
+            if(layout==CanvasLayout.Keep || c.Kind is not ("Video" or "Image") ||
+                c.IsLocked || c.PositionLocked || original.Tracks!.Any(t=>t.Id==c.Track && t.Locked))
+                return Reframe(c,original.Width,original.Height,w,h);
+            return c with{
+                Box=new TransformSpec(0,0,w,h,Opacity:c.Box?.Opacity??1,Cover:layout==CanvasLayout.Fill),
+                Frame=null,Portrait=null,CircleCrop=false,FrameShape="Rectangle"
+            };
+        }
         return original with{
             Name=original.Name+" "+w+"x"+h,Width=w,Height=h,
-            Timeline=original.Timeline.Select(c=>Reframe(c,original.Width,original.Height,w,h)).ToList()
+            Timeline=original.Timeline.Select(ResizeLayer).ToList()
         };
     }
 
@@ -67,36 +81,9 @@ public partial class Editor
         }
         var column=new StackPanel{Margin=new(5)};
         column.Children.Add(new TextBlock{Text=$"{label}   {doc.Width} × {doc.Height}",Margin=new(0,5,0,10),FontWeight=FontWeights.SemiBold});
-        column.Children.Add(new Border{Height=230,Background=ColorOf("#0D1820"),Padding=new(6),
+        column.Children.Add(new Border{Height=Math.Clamp(SystemParameters.WorkArea.Height-405,110,230),Background=ColorOf("#0D1820"),Padding=new(6),
             Child=new Viewbox{Child=scene,Stretch=Stretch.Uniform}});
         return column;
     }
 
-    void ResizeCopy(object sender,RoutedEventArgs e){
-        var dialog=PanelDialog("Resize a copy",out var body,730);
-        var options=new[]{(1920,1080),(1080,1920),(1080,1080)};
-        var formats=new ComboBox{ItemsSource=new[]{"Landscape   16:9","Portrait   9:16","Square   1:1"},
-            SelectedIndex=projectWidth==1920?1:0,Padding=new(8),Margin=new(4)};
-        body.Children.Add(formats);
-        var pair=new System.Windows.Controls.Primitives.UniformGrid{Rows=1};
-        body.Children.Add(pair);
-        body.Children.Add(new TextBlock{Style=(Style)FindResource("Note"),
-            Text="Layout at the playhead using media thumbnails. Layers keep their proportions and timing. Check for empty edges or overlaps, then adjust the copy in Layers."});
-        var create=AddAction(body,"Create copy…",()=>dialog.DialogResult=true);
-        create.Style=(Style)FindResource("Primary");
-        AddAction(body,"Cancel",()=>dialog.DialogResult=false).IsCancel=true;
-        var original=Snapshot();
-        SavedProject target=original;
-        void Preview(){
-            var (w,h)=options[formats.SelectedIndex];
-            target=Reframed(w,h);
-            pair.Children.Clear();
-            pair.Children.Add(LayoutCard(original,PreviewTime,"Current"));
-            pair.Children.Add(LayoutCard(target,PreviewTime,"Copy"));
-            create.IsEnabled=w!=projectWidth || h!=projectHeight;
-        }
-        formats.SelectionChanged+=(_,_)=>Preview();
-        Preview();
-        if(dialog.ShowDialog()==true)OpenCopy(target);
-    }
 }

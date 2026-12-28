@@ -19,17 +19,19 @@ public partial class Editor
             brush.Freeze();
             colors[key]=brush;
         }
-        Set("Base","#0D111B","#E8EDF2");
-        Set("Surface","#151B27","#FAFBFD");
+        Set("Base","#0D111B","#EFF1F8");
+        Set("Surface","#151B27","#FFFFFF");
         Set("Field","#101620","#FFFFFF");
-        Set("Ink","#EFF3FA","#182437");
-        Set("Muted","#B0BDCD","#4C6074");
-        Set("Card","#252E3E","#E5EAF1");
-        Set("Line","#354154","#B6C3D2");
-        Set("Selected","#1A493F","#CAEFE4");
-        Set("Accent","#68EDBD","#087357");
+        Set("Ink","#EFF3FA","#191D34");
+        Set("Muted","#B0BDCD","#535D77");
+        Set("Card","#252E3E","#EEF0FA");
+        Set("Line","#354154","#CAD0E0");
+        Set("Selected","#1A493F","#E4E5FF");
+        Set("Accent","#68EDBD","#4942CE");
         Set("OnAccent","#092D26","#FFFFFF");
-        Set("Warning","#FFCB92","#904900");
+        Set("Hover","#32445A","#E9EBFD");
+        Set("ScrollThumb","#66778F","#9DA7C2");
+        Set("Warning","#FFCB92","#9D450B");
     }
     void LoadPalette(){
         bool light=false;
@@ -50,7 +52,7 @@ public partial class Editor
         }
     }
     void DescribeTheme(){
-        ThemeButton.Content=LightTheme?"\uE708":"\uE706";
+        ThemeButton.Content=new StudioIcon{Symbol=LightTheme?"Moon":"Sun"};
         string text=LightTheme?"Switch to dark theme":"Switch to light theme";
         ThemeButton.ToolTip=text;
         AutomationProperties.SetName(ThemeButton,text);
@@ -61,11 +63,10 @@ public partial class Editor
     void SetupStudio(){
         DescribeTheme();
         EditView.SetResourceReference(BackgroundProperty,"Selected");
-        foreach(var (name,icon) in new[]{("Media","\uE8F1"),("Text","\uE8D2"),("Elements","\uECA5"),
-            ("Audio","\uE8D6"),("Captions","\uE7F0"),("Effects","\uE790")}){
+        foreach(string name in new[]{"Media","Text","Elements","Audio","Captions","Effects"}){
             var label=new StackPanel();
-            label.Children.Add(new TextBlock{FontFamily=new FontFamily("Segoe MDL2 Assets"),Text=icon,FontSize=19,TextAlignment=TextAlignment.Center});
-            label.Children.Add(new TextBlock{Text=name,FontSize=11,Margin=new(0,5,0,0),TextAlignment=TextAlignment.Center});
+            label.Children.Add(new StudioIcon{Symbol=name,Width=21,Height=21,HorizontalAlignment=HorizontalAlignment.Center});
+            label.Children.Add(new TextBlock{Text=name,FontSize=11.5,Margin=new(0,5,0,0),TextAlignment=TextAlignment.Center});
             var button=new Button{Style=(Style)FindResource("Quiet"),Tag=name,Content=label,Margin=new(2),Padding=new(1,8,1,8),ToolTip=name+" · click again to collapse"};
             AutomationProperties.SetName(button,name);
             button.Click+=(_,_)=>{
@@ -74,6 +75,10 @@ public partial class Editor
             };
             ToolRail.Children.Add(button);
         }
+        if(ToolRail.Parent is ScrollViewer rail)rail.SizeChanged+=(_,e)=>{
+            double padding=e.NewSize.Height<400?4:8;
+            foreach(Button button in ToolRail.Children)button.Padding=new(1,padding,1,padding);
+        };
         HighlightTools();
         // Preserve room for transport controls when restoring a narrow window.
         SizeChanged+=(_,_)=>FitStudioPanels();
@@ -166,8 +171,8 @@ public partial class Editor
         SourceControls.Visibility=Rate.Visibility=Show(c?.Kind is "Video" or "Audio");
         ClipSound.Visibility=MixButton.Visibility=Show(c!=null && HasSound(c));
         VisualActions.Visibility=Show(c?.Kind is "Video" or "Image");
-        VisualActions.IsEnabled=c!=null && selection.Count==1 && !Locked(c) && !c.PositionLocked && !TrackBy(c.Track).Hidden;
-        AutoPortrait.Visibility=Show(c?.Kind=="Video");
+        VisualActions.IsEnabled=c!=null && !Locked(c) && !c.PositionLocked && !TrackBy(c.Track).Hidden;
+        AutoPortrait.Visibility=Show(c?.Kind=="Video" && selection.Count==1);
         StyleTab.Visibility=Show(c?.Art!=null);
         ClipTab.Content=c==null || c.Kind=="Background"?"Project":"Clip";
         string kind=c?.Kind??"Project";
