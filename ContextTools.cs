@@ -24,7 +24,10 @@ public partial class Editor
         Handles.MouseRightButtonUp+=(_,e)=>{
             var i=HitLayer(e.GetPosition(Handles),true);
             if(i<0)return;
-            e.Handled=true;Pick(i);
+            e.Handled=true;
+            if(selection.Contains(i) && selection.Count>1){
+                Pause();Index=i;DrawLane();UpdateInspector();RefreshPreview(true);
+            }else Pick(i);
             var menu=BuildMenu(i,cursor,clips[i].Track);
             menu.PlacementTarget=Handles;
             menu.IsOpen=true;
@@ -88,12 +91,12 @@ public partial class Editor
     }
     static Clip StillStart(Clip c,double at){
         double length=c.Until-at;
-        return c with{Start=0,At=at,End=length,Duration=Math.Max(c.Duration,length)};
+        return c with{Start=0,At=at,End=length,Duration=Math.Max(c.Duration,length),Markers=RebaseStillMarkers(c,at)};
     }
     void ImageEnd(double end){
         if(Current is not Clip {Kind:"Image"} c || !CanEdit())return;
         if(end<=c.At){Status.Text="Choose an end after the image starts";return;}
-        Replace(c with{Start=0,End=end-c.At,Duration=Math.Max(c.Duration,end-c.At)});
+        Replace(c with{Start=0,End=end-c.At,Duration=Math.Max(c.Duration,end-c.At),Markers=RebaseStillMarkers(c,c.At)});
     }
     MenuItem ImageOptions(Clip c,bool edit){
         var m=new MenuItem{Header="Image duration",IsEnabled=edit};

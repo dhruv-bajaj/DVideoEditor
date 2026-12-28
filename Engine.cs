@@ -124,7 +124,8 @@ static partial class Engine
         if(!Regex.IsMatch(background,@"\A#[a-fA-F0-9]{6}\z"))
             throw new ArgumentException("Choose a background color in #RRGGBB format.");
         string extension=Path.GetExtension(destination).ToLowerInvariant();
-        if(extension is not (".mp4" or ".mov" or ".webm"))throw new ArgumentException("Use MP4, MOV or WebM.");
+        bool snapshot=extension is ".png" or ".jpg" or ".jpeg";
+        if(!snapshot && extension is not (".mp4" or ".mov" or ".webm"))throw new ArgumentException("Use MP4, MOV or WebM.");
         bool webm=extension==".webm";
         string audioRate=quality switch{
             "Low"=>"96k","Medium"=>"160k","High"=>"256k",
@@ -147,6 +148,8 @@ static partial class Engine
         int fps=options.Fps;
         var (spans,cuts)=Plan(clips,options,waitIfPaused!=null);
         long total=cuts[^1]-cuts[0];
+        if(snapshot && (total!=1 || options.End<=options.Start))
+            throw new ArgumentException("Select one frame for image export.");
         bool shortAuto=options.Encoder=="Auto" && total<10L*fps*(cuts.Length-1);
         var encoder=await HardwareExport.ResolveAsync(shortAuto?"CPU":options.Encoder,webm,width,height,token);
         bool decode=options.HardwareDecode && encoder!="CPU";
@@ -185,6 +188,7 @@ static partial class Engine
                 };
                 var filters=new System.Collections.Generic.List<string>();
                 var maskInputs=new System.Collections.Generic.List<(string path,int layer)>();
+                var trimInputs=new System.Collections.Generic.List<(string path,int layer,double opacity)>();
                 var textInputs=new System.Collections.Generic.List<TextInput>();
                 int index=2,voices=0;
                 string visual="[0:v]",mix="[1:a]";
@@ -192,7 +196,7 @@ static partial class Engine
                 foreach(var span in active){
                     var c=span.clip;
                     bool draw=!c.Hidden && !c.LayerHidden && (c.Graphic || c.Kind is "Image" or "Video");
-                    bool sound=AudioMix.Audible(c);
+                    bool sound=!snapshot && AudioMix.Audible(c);
                     if(!draw && !sound)continue;
                     if(c.Graphic && !TextMotion.Active(c))await PrepareGraphic(c);
                     if(c.GifPeriod>0)args.AddRange(["-stream_loop","-1","-ignore_loop","1"]);
@@ -230,7 +234,7 @@ static partial class Engine
                         var (motion,shift,lift)=MotionFilters(c,index,width,frame/(double)fps-c.At,incoming,fps);
                         // An unmodified full-frame base video needs neither an RGBA conversion nor an overlay.
                         if(source=="[0:v]" && !incoming && c.Kind=="Video" && c.Box==null && c.Portrait==null &&
-                           c.Look==null && shape=="Rectangle" && c.Enter=="None" && c.Exit=="None" && c.Transition=="None"){
+                           c.Decor==null && c.Look==null && shape=="Rectangle" && c.Enter=="None" && c.Exit=="None" && c.Transition=="None"){
                             filters.Add($"[{index}:V:0]settb=AVTB,setpts=(PTS-STARTPTS)/{Seconds(c.Speed)},"+
                                 $"scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1,"+
                                 $"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color={background},fps={fps}:round=up:eof_action=pass,"+
@@ -257,7 +261,14 @@ static partial class Engine
                             }
                         }else filters.Add($"{input},{crop}"+
                             $"scale={w}:{h}:force_original_aspect_ratio={fit}:reset_sar=1,format=rgba,{bound}{c.Look?.Filter(sx)},colorchannelmixer=aa={Seconds(b.Opacity)}[base{index}]");
-                        if(shape!="Rectangle"){
+                        if(c.Decor is {} decor && !c.Graphic){
+                            var mask=Path.Combine(folder,Guid.NewGuid()+".png");
+                            var trim=Path.Combine(folder,Guid.NewGuid()+".png");
+                            decor.Write(c,mask,trim,w,h,sx);
+                            maskInputs.Add((mask,index));trimInputs.Add((trim,index,b.Opacity));
+                        }
+                        if(shape!="Rectangle" || (c.Decor!=null && !c.Graphic)){
+                            if(c.Decor==null || c.Graphic){
                             // Share one static mask per size and shape across segments.
                             if(!masks.TryGetValue((shape,w,h),out var path)){
                                 path=Path.Combine(folder,Guid.NewGuid()+".png");
@@ -265,12 +276,19 @@ static partial class Engine
                                 masks[(shape,w,h)]=path;
                             }
                             maskInputs.Add((path,index));
+                            }
                             filters.Add($"[base{index}]split=2[rgb{index}][alpha{index}]");
                             filters.Add($"[alpha{index}]alphaextract[aPlane{index}]");
                             filters.Add($"[aPlane{index}][shape{index}]blend=all_mode=multiply:repeatlast=1[mask{index}]");
                             filters.Add($"[rgb{index}][mask{index}]alphamerge[round{index}]");
                         }
                         var prepared=shape!="Rectangle"?"round":"base";
+                        if(c.Decor!=null && !c.Graphic){
+                            int pad=c.Decor.Margin(sx);
+                            filters.Add($"[round{index}]format=rgba,pad={w+pad*2}:{h+pad*2}:{pad}:{pad}:color=black@0[pad{index}]");
+                            filters.Add($"[pad{index}][trim{index}]overlay=0:0:format=rgb:repeatlast=1,format=rgba[decor{index}]");
+                            prepared="decor";
+                        }
                         filters.Add($"[{prepared}{index}]null{rotation}{motion}[fg{index}]");
                         // Keep dynamically scaled frames in RGBA until overlay. An automatic YUV conversion
                         // here otherwise resamples every frame back to the first frame's dimensions.
@@ -313,12 +331,26 @@ static partial class Engine
                     args.AddRange(["-threads","1","-i",path]);
                     filters.Insert(0,$"[{index++}:V:0]format=rgba,alphaextract[shape{layer}]");
                 }
+                foreach(var (path,layer,opacity) in trimInputs){
+                    args.AddRange(["-threads","1","-i",path]);
+                    filters.Insert(0,$"[{index++}:V:0]format=rgba,colorchannelmixer=aa={Seconds(opacity)}[trim{layer}]");
+                }
                 if(voices>0)filters.Add($"{mix}amix=inputs={voices+1}:duration=first:normalize=0[mix]");
                 if(filters.Count>0){
                     // Keep expression-heavy motion graphs outside the Windows command line limit.
                     var graph=Path.Combine(folder,part+".txt");
                     await File.WriteAllTextAsync(graph,string.Join(";",filters),token);
                     args.AddRange(["-/filter_complex",graph]);
+                }
+                if(snapshot){
+                    args.AddRange(["-map",visual=="[0:v]"?"0:v:0":visual,"-an","-frames:v","1","-update","1"]);
+                    if(extension==".png")args.AddRange(["-c:v","png","-pix_fmt","rgb24"]);
+                    else args.AddRange(["-c:v","mjpeg","-q:v","2","-pix_fmt","yuvj444p"]);
+                    args.Add(output);
+                    await RenderSegment(textInputs,token,args.ToArray(),_=>{});
+                    if(!File.Exists(output) || new FileInfo(output).Length==0)
+                        throw new IOException("No image was produced at the playhead.");
+                    return;
                 }
                 args.AddRange(["-map",visual=="[0:v]"?"0:v:0":visual,"-map",voices>0?"[mix]":"1:a:0","-t",length]);
                 args.AddRange(HardwareExport.EncodeArgs(encoder,webm,quality,threads));
@@ -361,7 +393,7 @@ static partial class Engine
                     join.Add(output);
                     await Execute("ffmpeg",token,join.ToArray());
                 }
-                await ValidateOutput(output,width,height,total,token,fps);
+                if(!snapshot)await ValidateOutput(output,width,height,total,token,fps);
             }
             while(true){
                 try{await Encode();break;}

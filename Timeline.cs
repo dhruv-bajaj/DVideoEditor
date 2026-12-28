@@ -123,6 +123,7 @@ public partial class Editor
         Lane.MouseLeftButtonUp+=FinishDrag;
         Lane.LostMouseCapture+=(_,_)=>{
             ghost.Visibility=marquee.Visibility=snapLine.Visibility=Visibility.Hidden;
+            movingMarker=null;
             mode=ActionMode.None;
         };
         Zoom.ToolTip="Timeline zoom  ·  Ctrl + mouse wheel";
@@ -211,6 +212,8 @@ public partial class Editor
             bool audio=c.Kind=="Audio" && !c.Missing;
             if(displayWidth>24){
                 var text=graphic?(c.IsLocked?"Locked · ":"")+(c.Art?.Text is {Length:>0} words?words.ReplaceLineEndings(" "):c.Name):label;
+                if(c.LinkId.HasValue)text="Linked · "+text;
+                if(c.GroupId.HasValue)text="Group · "+text;
                 strip.Children.Add(new TextBlock{Text=text,TextTrimming=TextTrimming.CharacterEllipsis,
                     TextAlignment=graphic?TextAlignment.Center:TextAlignment.Left,
                     Background=graphic || audio?Brushes.Transparent:ColorOf("#BF0A1019"),
@@ -251,6 +254,7 @@ public partial class Editor
             Put(new Border{Width=1,Height=n%5==0?13:6,Background=marks},x,top+(n%5==0?16:23));
             if(n%5==0)Put(new TextBlock{Text=n*step>=60?Clock(n*step):$"{n*step:0.###}s",Foreground=numbers,FontSize=11},x+3,top+9);
         }
+        PaintMarkers(rows,left,right,top);
         head.Height=Math.Max(1,Lane.Height-top-9);
         Put(head,0,top+9);Put(cap,0,top);
         ShowHead(false);
@@ -268,7 +272,7 @@ public partial class Editor
         ShowHead(true);RefreshPreview(true);
     }
 
-    enum ActionMode {None,Seek,Move,Start,End,Marquee}
+    enum ActionMode {None,Seek,Move,Start,End,Marquee,Marker}
     ActionMode mode;
     double origin,ghostX,ghostY;
     Clip? pending;
@@ -306,8 +310,13 @@ public partial class Editor
             }else selection.Add(i);
         }else{
             rangeAnchor=null;
-            if(!selection.Add(i))selection.Remove(i);
+            if(!selection.Add(i)){
+                selection.Remove(i);
+                if(!keys.HasFlag(ModifierKeys.Alt) && clips[i].GroupId is {} g)
+                    selection.RemoveWhere(j=>clips[j].GroupId==g);
+            }
         }
+        if(!keys.HasFlag(ModifierKeys.Alt))ExpandGroupSelection();
         Index=selection.Contains(i)?i:selection.FirstOrDefault(-1);
         DrawLane();UpdateInspector();UpdateCanvasTools();
         return true;
@@ -325,8 +334,8 @@ public partial class Editor
         if(mode==ActionMode.Marquee)boxOrigin=p;
         else if(i<0)SeekProject(Seconds(p.X));
         else{
-            if(!selection.Contains(i))selection.Clear();
-            selection.Add(i);Index=i;
+            SelectMembership(i,Keyboard.Modifiers);
+            if(selection.Count>1)mode=ActionMode.Move;
             DrawLane();UpdateInspector();
             if(mode==ActionMode.Move)SeekProject(Seconds(p.X));
             if(!CanEdit(false)){mode=ActionMode.None;return;}
@@ -336,7 +345,8 @@ public partial class Editor
     double Magnet(double t,double width=0){
         snappedTime=null;
         if(Snap.IsChecked!=true)return Frame(t);
-        var edges=clips.Where((_,i)=>!selection.Contains(i)).SelectMany(c=>new[]{c.At,c.Until}).Append(0).Append(cursor);
+        var edges=clips.Where((_,i)=>!selection.Contains(i)).SelectMany(c=>new[]{c.At,c.Until}).Append(0).Append(cursor)
+            .Concat(AllMarkers().Where(m=>m.ClipIndex<0 || !selection.Contains(m.ClipIndex)).Select(m=>Frame(m.At)));
         var best=edges.SelectMany(x=>new[]{(Time:x,Edge:x),(Time:x-width,Edge:x)}).MinBy(p=>Math.Abs(p.Time-t));
         if(Math.Abs(best.Time-t)*Scale>8)return Frame(t);
         snappedTime=best.Edge;
@@ -350,6 +360,7 @@ public partial class Editor
             var y=Ruler+Row*Array.FindIndex(rows,t=>t.Id==c.Track);
             if(bounds.IntersectsWith(new Rect(X(c.At),y+2,c.Length*Scale,Row-4)))selection.Add(i);
         }
+        ExpandGroupSelection();
         Index=selection.FirstOrDefault(-1);
         DrawLane();UpdateInspector();RefreshPreview(true);
         Status.Text=selection.Count+" selected";
@@ -361,6 +372,13 @@ public partial class Editor
             return;
         }
         if(mode==ActionMode.Seek){SeekProject(Seconds(p.X));return;}
+        if(mode==ActionMode.Marker && movingMarker is {} marker){
+            double at=MarkerDragTime(marker,p.X);
+            Canvas.SetLeft(snapLine,X(at)-1);
+            snapLine.Visibility=Visibility.Visible;
+            Status.Text=marker.Data.Name+" · "+Clock(at);
+            return;
+        }
         if(mode==ActionMode.Marquee){
             var bounds=new Rect(boxOrigin,p);
             if(bounds.Width<3 && bounds.Height<3 && !marquee.IsVisible)return;
@@ -402,8 +420,13 @@ public partial class Editor
     void FinishDrag(object sender,MouseButtonEventArgs e){
         if(!Lane.IsMouseCaptured)return;
         var action=mode;
+        var marker=movingMarker;
         bool boxed=marquee.IsVisible;
         Lane.ReleaseMouseCapture();
+        if(action==ActionMode.Marker && marker!=null){
+            EndMarkerDrag(marker,e.GetPosition(Lane).X);
+            return;
+        }
         if(action==ActionMode.Marquee){
             if(boxed)SelectInBox(new Rect(boxOrigin,e.GetPosition(Lane)),Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
             else SeekProject(Seconds(boxOrigin.X));
@@ -421,6 +444,6 @@ public partial class Editor
             }
             edits[i]=old with{At=old.At+(next.At-c.At),Track=dest.Id};
         }
-        Commit(edits,Index,true);
+        if(SyncMoves(edits))Commit(edits,Index,true);
     }
 }

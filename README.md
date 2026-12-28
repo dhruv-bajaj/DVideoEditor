@@ -46,6 +46,25 @@ Both downloads include the .NET desktop runtime, FFmpeg and FFprobe. GitHub’s 
 - Switch between **Edit** and **Preview** tabs. Choose the outward arrow or press **F10** for a resizable preview window. Drag it to a second display and keep editing on the main screen. Both views share the playhead and audio.
 - Set playback speed to 0.5×, 1×, 1.5× or 2×. Scrub the ruler, step through frames or check the result in full screen.
 
+### Markers and chapters
+
+- Press **B** during playback to mark a fixed time. **Shift+B** marks a moment in the selected clip under the playhead. A clip marker follows the source when you move, split or retime the clip. Trimming hides out-of-range markers until you extend the clip again.
+- Click a marker to jump, drag it to reposition, or right-click to edit its name, color, description, chapter flag or completion state. Enable **Snap** to align edits to markers.
+- Open **Markers → Find and edit markers** to search your notes. Mark chapter boundaries with **Chapter**, then choose **Markers → Copy chapters** for a timestamped list. The editor adds an opening entry if needed and combines chapters in the same second. Markers never appear in rendered video.
+
+### Editing several clips
+
+- Select clips and use **Group** to select and move them together. Alt+click a timeline member to isolate it. **Link clips** keeps relative timing during moves while letting you edit the members independently. Ungroup or unlink from the right-click menu.
+- Use **Copy attributes** on one clip, select destinations and choose **Paste attributes**. Pick compatible settings such as framing, appearance, typography, animation, transitions or audio. The destination media and wording stay intact.
+- Open a track header menu and choose **Duplicate track** to make an independent copy with the same timing. Mute any duplicated audio you don't want to mix twice.
+
+### Freeze, reverse and frame export
+
+- Right-click a video under the playhead and choose **Freeze frame**. Enter the hold duration. The silent still shifts later clips on that track only. Unlock, ungroup or unlink affected clips before insertion.
+- Choose **Reverse video** to create a reversed copy of the trimmed footage and its embedded audio. Separate audio tracks stay unchanged. The local 30 fps copy is limited to 2K. Long clips need processing time and temporary space.
+- Keep generated media under `%LOCALAPPDATA%\LumaStudio\Derived` with the project when moving to another PC. Original files remain unchanged.
+- Use **File → Export current frame** to render the composition at canvas resolution as PNG or JPEG, including visible layers and effects.
+
 ### Framing presets
 
 Select a video or photo on the timeline and open **Clip** in the right-hand inspector. These presets keep the project canvas size unchanged.
@@ -66,6 +85,12 @@ The automatic presets center the clip on the canvas and replace its previous pla
 **Keep a full 16:9 shot in a 9:16 video.** Click the ratio above the preview and choose **Portrait 9:16 → Fit all media → Resize project**. Select the clip and click **Fit with blur**. Ctrl+click additional clips before applying the preset to frame several shots together.
 
 **Change only the middle of a shot.** In a portrait project, select the shot and click **Fill screen**. Place the playhead at the start and end of the desired section, pressing **S** at each cut. Select only the middle segment and click **Fit with blur**. The surrounding segments stay cropped. Press Ctrl+Z to undo the preset.
+
+**Clip → My framing presets** saves a named layout on this PC. Select another clip or several clips to apply it. Saved settings include placement, rotation, crop, zoom, solid color or blur, borders and shadows. Tracking paths and separate background media stay with their original projects.
+
+**Clip → Corners, border and shadow** previews a corner radius, border color and width, shadow strength and offset. Apply to selected photos and videos. Existing shape masks keep their outlines.
+
+**Layers → Social guides** shows approximate interface margins for Instagram Reels, YouTube Shorts or TikTok while editing. Keep important text inside the dashed box. These guides never export and actual platform layouts vary by device.
 
 ### Canvas, layers and cropping
 
@@ -126,6 +151,12 @@ Maximum output is **2560 × 1440** landscape, **1440 × 2560** portrait or **144
 | Action | Shortcut |
 | --- | --- |
 | Play or pause | Space |
+| Timeline marker / clip marker | B / Shift+B |
+| Find markers | Ctrl+Shift+B |
+| Previous / next marker | [ / ] |
+| Group / ungroup | Ctrl+G / Ctrl+Shift+G |
+| Link / unlink | Ctrl+J / Ctrl+Shift+J |
+| Copy / paste attributes | Ctrl+Shift+C / Ctrl+Shift+V |
 | Open or close the floating preview | F10 |
 | Full-screen preview | F11 |
 | Step one frame with the timeline focused | Left or Right arrow |
@@ -179,7 +210,7 @@ Use PowerShell 7 on Windows x64 with the .NET 10 SDK and Inno Setup 6.7.4. Run t
 ./packaging/Build-Release.ps1
 ```
 
-Use an empty `-OutputFolder` for repeat builds. For focused visual checks, run `./scripts/Test-R9.ps1 -AppFolder out/R10.8 -VisualOnly`. The full suite covers playback, timeline editing, captions, project recovery, update checks and media exports. Release packaging is local and does not automatically upload files. The Windows .NET Framework compiler builds the independent update helper. Official updates also require the publisher’s Windows signing key. See [update publishing](packaging/UPDATES.md).
+Use an empty `-OutputFolder` for repeat builds. For focused visual checks, run `./scripts/Test-R9.ps1 -AppFolder out/R11 -VisualOnly`. The full suite covers playback, timeline editing, captions, project recovery, update checks and media exports. Release packaging is local and does not automatically upload files. The Windows .NET Framework compiler builds the independent update helper. Official updates also require the publisher’s Windows signing key. See [update publishing](packaging/UPDATES.md).
 
 ## Source and notices
 

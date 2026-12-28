@@ -23,6 +23,7 @@ public record Clip(string FilePath, double Duration, bool Audio, double Start, d
 {
     public TransformSpec? Box {get;init;}
     public Framing? Frame {get;init;}
+    public MediaDecor? Decor {get;init;}
     public PortraitPath? Portrait {get;init;}
     public VisualAdjustments? Look {get;init;}
     public bool CircleCrop {get;init;}
@@ -30,12 +31,15 @@ public record Clip(string FilePath, double Duration, bool Audio, double Start, d
     public int? LayerOrder {get;init;}
     public bool LayerHidden {get;init;}
     public bool PositionLocked {get;init;}
+    public Guid? GroupId {get;init;}
+    public Guid? LinkId {get;init;}
     [JsonIgnore] public int ZOrder=>LayerOrder??(Track*65536);
     public double GifPeriod {get;init;}
     public ArtSpec? Art {get;init;}
     public TextAnimation? Animation {get;init;}
     public bool StyleOverride {get;init;}
     public string LabelColor {get;init;}="";
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] public EditMarker[]? Markers {get;init;}
     public string Slot {get;init;}="";
     public string Enter {get;init;}="None";
     public string Exit {get;init;}="None";

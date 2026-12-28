@@ -13,6 +13,11 @@ public partial class Editor
 
     // Keep release highlights local so they also work offline and in portable builds.
     static (string Title,string Text)[] Highlights(Version version)=>version.ToString() switch{
+        "11.0"=>[
+            ("Mark moments as you watch","Press B for a timeline marker or Shift+B for a marker that follows a clip. Use Markers to find notes, complete tasks and copy chapters."),
+            ("Edit several clips together","Group with Ctrl+G or link timing with Ctrl+J. Right-click to copy attributes, freeze a frame or reverse a shot. Use the track menu to duplicate a track."),
+            ("Reuse a look","In Clip, save framing presets and add corners, borders or shadows. Find social guides in Layers and export a PNG or JPEG from File.")
+        ],
         "10.8"=>[
             ("Frame a shot in one click","Select a photo or video and open Clip on the right. Fill screen crops to the frame. Fit with blur keeps the full shot visible over a blurred background."),
             ("Change just one section","Press S at both ends of a section. Select the middle segment and choose a preset. Ctrl+click to apply the same framing to several shots."),

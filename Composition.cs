@@ -16,9 +16,9 @@ public sealed record TransformSpec(double X,double Y,double W,double H,double Ro
         CropX>=0 && CropY>=0 && CropW>0 && CropH>0 && CropX+CropW<=1.000001 && CropY+CropH<=1.000001;
 }
 
-static class Composition
+static partial class Composition
 {
-    internal static FrameworkElement Source(Canvas host)=>host.Children[0] is Canvas inner && inner.Tag is Framing?
+    internal static FrameworkElement Source(Canvas host)=>host is TrimCanvas?Source((Canvas)host.Children[0]):host.Children[0] is Canvas inner && inner.Tag is Framing?
         (FrameworkElement)inner.Children[0]:(FrameworkElement)host.Children[0];
 
     public static void Position(FrameworkElement view,TransformSpec box){
@@ -27,6 +27,7 @@ static class Composition
         view.RenderTransformOrigin=new Point(.5,.5);
         view.RenderTransform=new RotateTransform(box.Rotation);
         view.Opacity=box.Opacity;
+        if(view is TrimCanvas shell){UpdateDecor(shell,box);return;}
         if(view is Canvas canvas && canvas.Children.Count>0){
             var media=Source(canvas);
             if(canvas.Tag is Clip {Frame:{} frame} && canvas.Children[0] is Canvas mask){
@@ -75,6 +76,7 @@ static class Composition
             }else element=new Canvas{Tag=c,ClipToBounds=true,Children={source!}};
             if(c.Look is {} look)look.Apply(source!,element);
         }
+        if(c.Decor!=null && !c.Graphic)element=Decorate(c,element);
         Position(element,box);
         return element;
     }

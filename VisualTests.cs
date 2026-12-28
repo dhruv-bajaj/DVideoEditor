@@ -59,6 +59,12 @@ public partial class Editor
                 Dialog("reframe",CropDialog);
                 CheckFramePresets(Assert);
                 await CheckInspectorFraming(dir,video,Assert);
+                CheckMarkers11(Assert);
+                CheckGroups11(Assert);
+                await CheckMedia11(dir,Assert);
+                await CheckStyle11(dir,Assert);
+                Dialog("decor11",()=>DecorDialog(this,new()));
+                Dialog("presets11",()=>SavedFramingDialog(this,new()));
                 CheckTimeline105(Assert);
                 CheckInlineText(Assert);
                 await CheckEmbedded(dir,Assert);

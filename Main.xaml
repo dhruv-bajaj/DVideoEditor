@@ -42,6 +42,7 @@
       <MenuItem Header="Rename…" Click="Rename"/><MenuItem Header="Resize canvas…" Click="ResizeCopy"/>
       <MenuItem Header="Background color…" Click="BackgroundClick"/>
       <Separator/><MenuItem Header="Import media…" Click="Import"/><MenuItem Header="Export…" Click="Export"/>
+      <MenuItem Header="Export current frame…" Click="ExportCurrentFrame"/>
      </ContextMenu></Button.ContextMenu>
     </Button>
     <Button Click="Undo" ToolTip="Undo (Ctrl+Z)" AutomationProperties.Name="Undo" Style="{StaticResource Quiet}"><ui:StudioIcon Symbol="Undo" Width="18" Height="18" Margin="0"/></Button>
@@ -223,6 +224,8 @@
          <Button x:Name="CustomFraming" Content="Custom framing" ToolTip="Open Crop and reframe to adjust zoom, position, background and scope"
                  Tag="M5 1V13H21 M3 5H17V17 M10 10L20 1"/>
         </UniformGrid>
+        <Button Content="Corners, border and shadow…" Click="DecorDialog" Padding="3,6" Margin="3"/>
+        <Button Content="My framing presets…" Click="SavedFramingDialog" Padding="3,6" Margin="3"/>
        </StackPanel>
        <TextBlock Text="Clip timing" Style="{StaticResource Section}"/>
        <TextBlock Text="Position • Duration (seconds)" Style="{StaticResource Note}"/>
@@ -254,6 +257,7 @@
      <DockPanel DockPanel.Dock="Top">
       <DockPanel.Resources><Style TargetType="Button" BasedOn="{StaticResource Quiet}"/></DockPanel.Resources>
       <Button AutomationProperties.Name="Add track" Click="AddTrack"><StackPanel Orientation="Horizontal"><ui:StudioIcon Symbol="Plus" Width="16" Height="16" Margin="0,0,5,0"/><TextBlock Text="Track" VerticalAlignment="Center"/></StackPanel></Button><Button Content="Scenes" Click="Scenes"/>
+      <Button Content="Markers" Click="MarkerMenu" ToolTip="B · Timeline marker    Shift+B · Clip marker    Ctrl+Shift+B · Find markers"/>
       <CheckBox x:Name="Snap" Content="Snap" IsChecked="True" Foreground="{DynamicResource Ink}" Margin="8" VerticalAlignment="Center"/>
       <CheckBox x:Name="Ripple" Content="Ripple" Foreground="{DynamicResource Ink}" Margin="8" VerticalAlignment="Center" ToolTip="Shift later main clips after trims, speed changes, insertions and deletions"/>
       <Button AutomationProperties.Name="Split" Click="Split" ToolTip="Split (S)"><StackPanel Orientation="Horizontal"><ui:StudioIcon Symbol="Split" Width="16" Height="16" Margin="0,0,5,0"/><TextBlock Text="Split" VerticalAlignment="Center"/></StackPanel></Button>

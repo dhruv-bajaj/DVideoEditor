@@ -89,6 +89,7 @@ public partial class Editor
     void TrackMenu(TrackInfo track,Button button){
         var menu=new ContextMenu{PlacementTarget=button};
         Option(menu,"Select all clips on track",()=>SelectTrackClips(track.Id));
+        Option(menu,"Duplicate track",()=>DuplicateTrack(track));
         void Set(TrackInfo t)=>UpdateTrack(track,t);
         Option(menu,track.Locked?"Unlock":"Lock",()=>Set(track with{Locked=!track.Locked}));
         Option(menu,track.Muted?"Unmute":"Mute",()=>Set(track with{Muted=!track.Muted}));

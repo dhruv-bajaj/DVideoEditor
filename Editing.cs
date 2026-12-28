@@ -62,6 +62,7 @@ public partial class Editor
                     edits[i]=edits[i] with{At=edits[i].At+delta};
         }
         edits[Index]=next;
+        if(!SyncMoves(edits,old.Start!=next.Start?Index:-1))return false;
         return Commit(edits,Index);
     }
     void Remove(object sender,RoutedEventArgs e)=>DeleteSelection(Ripple.IsChecked==true);
@@ -75,11 +76,13 @@ public partial class Editor
                 selection.Select(k=>clips[k]).Where(x=>x.Track==c.Track && x.Until<=c.At+Eps).Sum(x=>x.Length):0;
             edits.Add(c with{At=Math.Max(0,c.At-shift)});
         }
+        if(ripple && !SyncMoves(edits,original:clips.Where((_,i)=>!selection.Contains(i)).ToList()))return;
         Commit(edits,-1);
     }
     void Duplicate(object sender,RoutedEventArgs e){
+        if(selection.Count>1){DuplicateSelection();return;}
         if(!CanEdit() || Current is not Clip c)return;
-        var copy=c with{At=c.Until};
+        var copy=c with{At=c.Until,GroupId=null,LinkId=null};
         foreach(var x in clips.Where(x=>x.Track==c.Track && x.At>=c.Until-Eps).OrderBy(x=>x.At)){
             if(x.At>=copy.Until-Eps)break;
             copy=copy with{At=x.Until};
@@ -92,8 +95,8 @@ public partial class Editor
         if(at-c.At<1d/30-Eps || c.Until-at<1d/30-Eps){Status.Text="Place the playhead inside the selected clip";return;}
         double t=c.Start+(at-c.At)*c.Speed;
         var edits=clips.ToList();
-        edits[Index]=c with{End=t,Transition="None",FadeOut=0,Exit="None"};
-        edits.Insert(Index+1,c with{Start=t,At=at,FadeIn=0,Enter="None"});
+        edits[Index]=c with{End=t,Transition="None",FadeOut=0,Exit="None",Markers=MarkersAtCut(c,t,false)};
+        edits.Insert(Index+1,c with{Start=t,At=at,FadeIn=0,Enter="None",Markers=MarkersAtCut(c,t,true)});
         // A live audio split only changes the edit list. Keep the clock and decoder running.
         if(playing && c.Kind=="Audio" && Valid(edits)){
             Remember();
@@ -169,7 +172,7 @@ public partial class Editor
         var edits=clips.ToList();
         edits[Index]=c with{At=direction<0?other.At:other.Until-c.Length};
         edits[clips.IndexOf(other)]=other with{At=direction<0?c.Until-other.Length:c.At};
-        Commit(edits,Index);
+        if(SyncMoves(edits))Commit(edits,Index);
     }
     void LeftClip(object sender,RoutedEventArgs e)=>Swap(-1);
     void RightClip(object sender,RoutedEventArgs e)=>Swap(1);

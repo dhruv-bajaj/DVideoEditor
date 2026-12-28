@@ -24,9 +24,9 @@ public partial class Editor
     static string RecentPath=>Path.Combine(DataDir,"recent.json");
     string recoveryPath=Path.Combine(DataDir,Guid.NewGuid()+".recovery");
     sealed record SavedProject(string Id,long Revision,string Name,string Background,int Width,int Height,
-        List<Clip> Media,List<Clip> Timeline,int SchemaVersion=9,List<TrackInfo>? Tracks=null);
+        List<Clip> Media,List<Clip> Timeline,int SchemaVersion=9,List<TrackInfo>? Tracks=null,EditMarker[]? Markers=null);
     SavedProject Snapshot()=>new(projectId,revision+1,projectName,background,projectWidth,projectHeight,
-        assets.ToList(),clips.ToList(),Tracks:tracks.ToList());
+        assets.ToList(),clips.ToList(),Tracks:tracks.ToList(),Markers:timelineMarkers);
     static void AtomicWrite<T>(string path,T data){
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
@@ -50,15 +50,18 @@ public partial class Editor
         return old with{SchemaVersion=2,Timeline=sequence,Tracks=[new(0,"Main video")]};
     }
     static void ValidateTracks(SavedProject doc){
+        ValidateMarkers(doc.Markers,true);
         if(doc.Tracks==null || !doc.Tracks.Any(t=>t.Id==0) ||
            doc.Tracks.Any(t=>string.IsNullOrWhiteSpace(t.Name)) ||
            doc.Tracks.Select(t=>t.Id).Distinct().Count()!=doc.Tracks.Count)
             throw new InvalidDataException("Invalid project tracks.");
         foreach(var c in doc.Timeline.Concat(doc.Media)){
+            ValidateMarkers(c.Markers,false);
             if(c.Frame is {} framing && (!framing.Valid || c.Kind is not ("Video" or "Image") || c.Box==null))
                 throw new InvalidDataException("Invalid framing for "+c.Name);
             if(c.Portrait!=null && (!c.Portrait.Valid || c.Kind!="Video" || c.Box==null || !c.Box.IsValid()))
                 throw new InvalidDataException("Invalid portrait tracking for "+c.Name);
+            if(c.Decor?.Valid==false)throw new InvalidDataException("Invalid border or shadow.");
             if(!FrameMask.Names.Contains(c.FrameShape))throw new InvalidDataException("Invalid frame for "+c.Name);
             if(c.Look is {Valid:false} || c.GifPeriod<0 || !double.IsFinite(c.GifPeriod) || (c.GifPeriod>0 && c.Kind!="Image"))
                 throw new InvalidDataException("Invalid visual settings for "+c.Name);
@@ -323,7 +326,7 @@ public partial class Editor
         projectName=doc.Name;
         background=doc.Background;
         projectWidth=doc.Width;projectHeight=doc.Height;
-        ApplyProject(media,timeline,doc.Tracks);
+        ApplyProject(media,timeline,doc.Tracks,doc.Markers);
         UpdateStage();
         ProjectName.Text=projectName; Title=projectName+" — DVideoEditor R"+InstalledRelease;
         dirty=false;

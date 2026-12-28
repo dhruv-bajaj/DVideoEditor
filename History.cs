@@ -8,12 +8,12 @@ public partial class Editor
 {
     readonly List<Clip> assets=new();
     record HistoryEntry(string Name,string Color,Clip[] Media,Clip[] Sequence,int Selected,double Time,
-        TrackInfo[] Tracks,int[] Selection,int Width,int Height);
+        TrackInfo[] Tracks,int[] Selection,int Width,int Height,EditMarker[] Markers);
     readonly List<HistoryEntry> undoHistory=new(), redoHistory=new();
     bool restoring;
 
     HistoryEntry HistoryEntryNow()=>new(projectName,background,assets.ToArray(),clips.ToArray(),Index,cursor,
-        tracks.ToArray(),selection.ToArray(),projectWidth,projectHeight);
+        tracks.ToArray(),selection.ToArray(),projectWidth,projectHeight,timelineMarkers);
 
     void Remember(){
         if(restoring)return;
@@ -33,11 +33,13 @@ public partial class Editor
         background=state.Color;
         projectWidth=state.Width;
         projectHeight=state.Height;
+        timelineMarkers=state.Markers;
         RestoreEditor(state.Media,state.Sequence,state.Selected,state.Time,state.Tracks,state.Selection);
         if(!testing)ProjectChanged();
         Status.Text=status;
     }
-    void ApplyProject(List<Clip> media,List<Clip> timeline,List<TrackInfo>? savedTracks=null){
+    void ApplyProject(List<Clip> media,List<Clip> timeline,List<TrackInfo>? savedTracks=null,EditMarker[]? savedMarkers=null){
+        timelineMarkers=savedMarkers??[];
         copied=[];
         undoHistory.Clear();
         redoHistory.Clear();

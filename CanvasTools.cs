@@ -20,6 +20,7 @@ public partial class Editor
     readonly CheckBox ratioCheck=new(){Content="Lock aspect",Margin=new(4),IsChecked=true};
     readonly CheckBox fillCheck=new(){Content="Cover frame",Margin=new(4)};
     Clip? moving;
+    bool dragGroup;
     TransformSpec? proposal;
     int corner;
     Point dragAnchor;
@@ -37,6 +38,8 @@ public partial class Editor
         SetupBatchPosition();
         SetupLayerList();
         TransformPanel.Children.Add(safeCheck);
+        TransformPanel.Children.Add(socialGuide);
+        socialGuide.SelectionChanged+=(_,_)=>Outline();
         safeCheck.Click+=(_,_)=>Outline();
         TransformPanel.Children.Add(geom);
         void Row(params (string,Action)[] items){
@@ -167,6 +170,7 @@ public partial class Editor
             Handles.Children.Add(s);Canvas.SetLeft(s,x);Canvas.SetTop(s,y);
         }
         void Mark(Point a,Point b)=>Add(new Line{X1=a.X,Y1=a.Y,X2=b.X,Y2=b.Y,Stroke=ColorOf("#FF917F"),StrokeThickness=u*1.5});
+        DrawSocialGuide(u);
         if(safeCheck.IsChecked==true)Add(new Rectangle{Width=.8*projectWidth,Height=.8*projectHeight,Stroke=Brushes.White,StrokeThickness=u,StrokeDashArray=new(){5,4}},.1*projectWidth,.1*projectHeight);
         if(guideX is double x)Mark(new(x,0),new(x,projectHeight));
         if(guideY is double y)Mark(new(0,y),new(projectWidth,y));
@@ -211,6 +215,8 @@ public partial class Editor
         if(e.ClickCount==2 && c.Kind is "Text" or "Caption"){EditTitle();e.Handled=true;return;}
         if(c.PositionLocked)return;
         if(e.ClickCount==2 && c.Kind is "Video" or "Image"){CropDialog();e.Handled=true;return;}
+        dragGroup=corner<0 && c.GroupId.HasValue && !Keyboard.Modifiers.HasFlag(ModifierKeys.Alt);
+        if(dragGroup && !CanMoveTogether(c)){Status.Text="Show and unlock all grouped layers to move them.";return;}
         moving=c;
         Handles.CaptureMouse();e.Handled=true;
     }
@@ -243,6 +249,10 @@ public partial class Editor
         }else next=SnapBox(b with{X=b.X+delta.X,Y=b.Y+delta.Y});
         proposal=next;
         if(layers.TryGetValue(moving.Track,out var layer) && layer.View!=null)Composition.Position(layer.View,next);
+        if(dragGroup)foreach(int i in VisualPartners(moving)){
+            if(layers.TryGetValue(clips[i].Track,out var other) && other.View!=null && ReferenceEquals(other.Clip,clips[i]))
+                Composition.Position(other.View,TranslatePartner(i,moving,next));
+        }
         WriteBox(next);
         Outline();
     }
@@ -251,7 +261,8 @@ public partial class Editor
         if(Snap.IsChecked!=true)return b;
         var r=Envelope(b);
         var targets=new List<Rect>{new(0,0,projectWidth,projectHeight)};
-        targets.AddRange(VisibleIndices().Where(i=>i!=Index).Select(i=>Envelope(clips[i].Bounds(projectWidth,projectHeight))));
+        targets.AddRange(VisibleIndices().Where(i=>i!=Index && (!dragGroup || clips[i].GroupId!=moving?.GroupId))
+            .Select(i=>Envelope(clips[i].Bounds(projectWidth,projectHeight))));
         double limit=8*ScreenUnit(),dx=limit,dy=limit;
         foreach(var target in targets){
             foreach(double x in new[]{target.Left,target.Right,target.X+target.Width/2})
@@ -268,7 +279,16 @@ public partial class Editor
         var next=proposal;
         moving=null;proposal=null;guideX=guideY=null;
         Handles.ReleaseMouseCapture();
-        if(commit && next!=null && ReferenceEquals(Current,c) && !Locked(c))ModifyCurrent(c with{Box=next});
+        if(dragGroup){
+            dragGroup=false;
+            if(commit && next!=null && ReferenceEquals(Current,c) && !Locked(c))MoveVisualGroup(c,next);
+            else foreach(int i in VisualPartners(c).Append(Index)){
+                if(i>=0 && i<clips.Count && layers.TryGetValue(clips[i].Track,out var member) &&
+                   member.View!=null && ReferenceEquals(member.Clip,clips[i]))
+                    Composition.Position(member.View,clips[i].Bounds(projectWidth,projectHeight));
+            }
+        }
+        else if(commit && next!=null && ReferenceEquals(Current,c) && !Locked(c))ModifyCurrent(c with{Box=next});
         else if(layers.TryGetValue(c.Track,out var layer) && layer.View!=null && ReferenceEquals(layer.Clip,c))
             Composition.Position(layer.View,c.Bounds(projectWidth,projectHeight));
         UpdateCanvasTools();
@@ -281,7 +301,8 @@ public partial class Editor
         var b=c.Bounds(projectWidth,projectHeight);
         var next=e.Key switch{Key.Left=>b with{X=b.X-step},Key.Right=>b with{X=b.X+step},Key.Up=>b with{Y=b.Y-step},Key.Down=>b with{Y=b.Y+step},_=>null};
         if(next==null)return false;
-        ModifyCurrent(c with{Box=next});
+        if(c.GroupId.HasValue)MoveVisualGroup(c,next);
+        else ModifyCurrent(c with{Box=next});
         return true;
     }
 }

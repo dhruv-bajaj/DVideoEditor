@@ -41,7 +41,7 @@ public partial class Editor
         int start=clips.Count;
         var edits=clips.ToList();
         bool singleLane=copied.All(c=>c.Track==copied[0].Track);
-        foreach(var source in copied){
+        foreach(var source in IndependentCopies(copied)){
             int id=singleLane ? target??source.Track : source.Track;
             if(!tracks.Any(t=>t.Id==id && !t.Locked) || !Compatible(source,id)){
                 Status.Text="Choose an unlocked track of the same type";return;
@@ -63,7 +63,8 @@ public partial class Editor
         if(next==null)return;
         double edge=clips.Where(c=>c.Track==lane && c.At<next.At).Select(c=>c.Until).DefaultIfEmpty().Max();
         if(next.At-edge<Eps){Status.Text="No gap before this clip";return;}
-        Commit(clips.Select(c=>c.Track==lane && c.At>=next.At?c with{At=edge+(c.At-next.At)}:c).ToList(),clips.IndexOf(next));
+        var edits=clips.Select(c=>c.Track==lane && c.At>=next.At?c with{At=edge+(c.At-next.At)}:c).ToList();
+        if(SyncMoves(edits))Commit(edits,clips.IndexOf(next));
     }
     void InsertTrack(bool audio){
         if(tracks.Count>=20){Status.Text="20 track limit";return;}
@@ -89,8 +90,7 @@ public partial class Editor
         double at=Frame(Seconds(p.X));
         int? lane=p.Y>=Rail.VerticalOffset+Ruler?RowAt(p.Y):null;
         if(hit>=0){
-            if(!selection.Contains(hit))selection.Clear();
-            selection.Add(hit);Index=hit;
+            SelectMembership(hit,Keyboard.Modifiers);
             if(cursor<=clips[hit].At || cursor>=clips[hit].Until)cursor=Math.Clamp(at,clips[hit].At,clips[hit].Until);
             DrawLane();UpdateInspector();RefreshPreview(true);
         }
@@ -107,6 +107,10 @@ public partial class Editor
         void Line()=>menu.Items.Add(new Separator{Margin=new Thickness(6,1,6,1)});
         var e=new RoutedEventArgs();
         if(hit<0){
+            if(lane==null){
+                Add("Add timeline marker here","B",()=>AddMarker(-1,at),at<=Duration+Eps);
+                Add("Find markers…","Ctrl+Shift+B",ShowMarkers);
+            }
             if(lane is int trackId)Add("Select all on track","",()=>SelectTrackClips(trackId));
             Add("Paste here","Ctrl+V",()=>Paste(at,lane),copied.Length>0);
             if(lane is int id)Add("Close gap","",()=>CloseGap(id,at),!TrackBy(id).Locked && clips.Any(c=>c.Track==id && c.At>at));
@@ -121,6 +125,13 @@ public partial class Editor
         var group=selection.Select(i=>clips[i]).ToList();
         Add("Select all on track","",()=>SelectTrackClips(c.Track));
         bool one=group.Count==1,edit=!group.Any(Locked);
+        if(!one)Add("Group","Ctrl+G",()=>SetAssociation(false,false),edit);
+        if(group.Any(x=>x.GroupId!=null))Add("Ungroup","Ctrl+Shift+G",()=>SetAssociation(false,true),edit);
+        if(!one)Add("Link clips","Ctrl+J",()=>SetAssociation(true,false),edit);
+        if(group.Any(x=>x.LinkId!=null))Add("Unlink clips","Ctrl+Shift+J",()=>SetAssociation(true,true),edit);
+        if(!one)Add("Duplicate selection","Ctrl+D",DuplicateSelection,edit);
+        if(one && c.Kind!="Background")Add("Copy attributes","Ctrl+Shift+C",CopyAttributes);
+        if(copiedAttributes!=null)Add("Paste attributes…","Ctrl+Shift+V",PasteAttributes,edit);
         if(!one && c.Kind is "Video" or "Image")Add("Crop and reframe…","",CropDialog,!Locked(c) && !c.PositionLocked);
         if(!one && TextSelection){
             Add("Animate text…","",()=>MotionClick(this,e),edit);
@@ -136,6 +147,8 @@ public partial class Editor
                 if(c.Kind=="Video"){
                     Add("Smart 9:16…","",()=>PortraitClick(this,e),position);
                     Add("Import embedded subtitles…","",ImportEmbeddedSubtitles);
+                    Add("Freeze frame…","",FreezeFrame,edit && !c.Missing);
+                    Add("Reverse video…","",ReverseVideo,edit && !c.Missing);
                 }
                 Add("Effects and filters…","",EffectsDialog,edit);
                 Add(c.CircleCrop?"Remove circular crop":"Circular webcam crop","",ToggleCircle,position);
@@ -224,6 +237,12 @@ public partial class Editor
                 if(Current==null && clips.Count>0)Index=0;
                 DrawLane();UpdateInspector();UpdateCanvasTools();break;
             case (ModifierKeys.Control,Key.D): Duplicate(this,e);break;
+            case (ModifierKeys.Control,Key.G): SetAssociation(false,false);break;
+            case (ModifierKeys.Control|ModifierKeys.Shift,Key.G): SetAssociation(false,true);break;
+            case (ModifierKeys.Control,Key.J): SetAssociation(true,false);break;
+            case (ModifierKeys.Control|ModifierKeys.Shift,Key.J): SetAssociation(true,true);break;
+            case (ModifierKeys.Control|ModifierKeys.Shift,Key.C): CopyAttributes();break;
+            case (ModifierKeys.Control|ModifierKeys.Shift,Key.V): PasteAttributes();break;
             case (ModifierKeys.Control,Key.X): CopySelection(true);break;
             case (ModifierKeys.Control,Key.C): CopySelection(false);break;
             case (ModifierKeys.Control,Key.V): Paste(cursor);break;
@@ -238,6 +257,11 @@ public partial class Editor
             case (ModifierKeys.Control|ModifierKeys.Shift,Key.OemCloseBrackets): Level(2);break;
             case (ModifierKeys.Control|ModifierKeys.Shift,Key.OemOpenBrackets): Level(-2);break;
             case (ModifierKeys.None,Key.M): ToggleMute();break;
+            case (ModifierKeys.None,Key.B): if(!e.IsRepeat)AddMarker(-1,cursor);break;
+            case (ModifierKeys.Shift,Key.B): if(!e.IsRepeat)MarkSelectedClip();break;
+            case (ModifierKeys.Control|ModifierKeys.Shift,Key.B): ShowMarkers();break;
+            case (ModifierKeys.None,Key.OemOpenBrackets): JumpMarker(false);break;
+            case (ModifierKeys.None,Key.OemCloseBrackets): JumpMarker(true);break;
             case (ModifierKeys.None,Key.Escape): Select(-1);break;
             case (ModifierKeys.Shift,Key.Left): SeekProject(cursor-5);break;
             case (ModifierKeys.Shift,Key.Right): SeekProject(cursor+5);break;
@@ -270,9 +294,15 @@ public partial class Editor
         Row("Transition after clip","Ctrl + T");Row("Raise or lower","Ctrl + ] / [");
         Row("Move to front or back","Ctrl + Shift + ] / [");
         Row("Zoom timeline","Ctrl + wheel");Row("Fit timeline","Shift + Z");
+        Row("Add timeline or clip marker","B / Shift + B");
+        Row("Find markers","Ctrl + Shift + B");Row("Previous or next marker","[ / ]");
         Row("Nudge on canvas","Arrows or Shift + arrows");
         Row("Edit selected text","Enter");Row("Bold, italic, underline","Ctrl + B / I / U");
         Row("Copy or paste text style","Ctrl + Alt + C / V");
+        Row("Group / ungroup","Ctrl + G / Ctrl + Shift + G");
+        Row("Edit one group member","Alt + click timeline clip");
+        Row("Link / unlink in time","Ctrl + J / Ctrl + Shift + J");
+        Row("Copy / paste attributes","Ctrl + Shift + C / V");
         Row("Undo or redo","Ctrl + Z / Y");Row("New, open, save","Ctrl + N / O / S");
         Row("Save as","Ctrl + Shift + S");Row("Show shortcuts","? or F1");
         AddAction(body,"Close",()=>dialog.Close()).IsCancel=true;

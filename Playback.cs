@@ -21,7 +21,7 @@ public partial class Editor
         public MediaPlayer? AudioPlayer;
         public Canvas? Host;
         public bool Warming,Running;
-        public bool Opening, Buffering, Failed;
+        public bool Opening, Buffering, Failed, Opened;
         public bool Active;
         public int SeekGeneration;
         public FrameworkElement? SeekStill;
@@ -69,7 +69,7 @@ public partial class Editor
         left.FilePath==right.FilePath && left.Speed==right.Speed &&
         Math.Abs(left.Until-right.At)<Eps && Math.Abs(left.End-right.Start)<Eps &&
         (left.Kind=="Audio" || (left.Kind=="Video" && left.Transition=="None" &&
-            left.Frame==right.Frame && left.Box==right.Box && left.Look==right.Look && left.CircleCrop==right.CircleCrop &&
+            left.Decor==right.Decor && left.Frame==right.Frame && left.Box==right.Box && left.Look==right.Look && left.CircleCrop==right.CircleCrop &&
             left.FrameShape==right.FrameShape));
 
     void RefreshPreview(bool force = false)
@@ -151,14 +151,30 @@ public partial class Editor
             if(IsLoaded)ClosePausedAudio(sound);
             else sound.Close();
         }
-        if (layer.Player is MediaElement player) player.Close();
+        if(layer.Player is MediaElement player){
+            player.IsMuted=true;
+            if(IsLoaded && !layer.Opening && !layer.Failed){
+                player.Pause();
+                player.UnloadedBehavior=MediaState.Manual;
+                RetireVideo(player);
+            }else player.Close();
+        }
         if (layer.Host != null) Stage.Children.Remove(layer.Host);
     }
 
     // Closing WPF audio and video in the same teardown can stall the next
     // MediaOpened callbacks. The old sound is already muted, paused and inactive.
-    static async void ClosePausedAudio(MediaPlayer sound){
-        await System.Threading.Tasks.Task.Delay(400);
+    async void RetireVideo(MediaElement player){
+        await WaitForPreviewOpen(1200);
+        player.Close();
+    }
+    async System.Threading.Tasks.Task WaitForPreviewOpen(int delay){
+        await System.Threading.Tasks.Task.Delay(delay);
+        for(int i=0;i<20 && IsLoaded && layers.Values.Any(l=>l.Opening && !l.Failed);i++)
+            await System.Threading.Tasks.Task.Delay(100);
+    }
+    async void ClosePausedAudio(MediaPlayer sound){
+        await WaitForPreviewOpen(1700);
         sound.Close();
     }
 
@@ -179,7 +195,8 @@ public partial class Editor
             layer.Active=true;
             layer.Opening=true;
             sound.MediaOpened+=(_,_)=>{
-                if(!layer.Active)return;
+                if(!layer.Active || layer.Failed)return;
+                layer.Opened=true;
                 layer.Opening=false;
                 sound.Pause();
                 // Joining a new sound must not reposition all the running decoders.
@@ -187,12 +204,13 @@ public partial class Editor
             };
             sound.MediaFailed+=(_,_)=>{
                 if(!layer.Active)return;
+                layer.Opening=false;
                 layer.Failed=true;
                 Status.Text=$"Cannot preview audio for {c.Name}. Video will continue.";
                 SyncPreview(false);
             };
             sound.Open(new Uri(c.FilePath));
-            sound.Pause();
+            WatchOpening(layer);
             return;
         }
         if(c.Graphic)layer.View=Composition.Layout(c,box);
@@ -212,7 +230,8 @@ public partial class Editor
             layer.View = Composition.Layout(c,box,player);
             player.MediaOpened += (_, _) =>
             {
-                if (!layer.Active) return;
+                if (!layer.Active || layer.Failed) return;
+                layer.Opened=true;
                 layer.Opening = false;
                 player.SpeedRatio = c.Speed;
                 if(!playing)player.Pause();
@@ -241,6 +260,7 @@ public partial class Editor
             player.MediaFailed += (_, _) =>
             {
                 if (!layer.Active) return;
+                layer.Opening=false;
                 layer.Failed = true;
                 Status.Text = $"Windows cannot preview {c.Name}. Check the source format.";
                 SyncPreview(true);
@@ -284,9 +304,33 @@ public partial class Editor
                     }
                 };
             }
+            WatchOpening(layer);
             media.Source = new Uri(c.FilePath);
             media.Pause();
         }
+    }
+
+    // A local WPF open occasionally returns no callback when replacing simultaneous
+    // audio and video. Retry once, then let other tracks continue on failure.
+    async void WatchOpening(PreviewLayer layer){
+        await System.Threading.Tasks.Task.Delay(1250);
+        bool Pending()=>layer.Active && !layer.Opened && layer.Opening && !layer.Failed && IsLoaded;
+        if(!Pending())return;
+        try{
+            var uri=new Uri(layer.Clip.FilePath);
+            if(layer.AudioPlayer is {} audio){
+                audio.IsMuted=true;audio.Close();audio.Open(uri);
+            }else if(layer.Player is {} player){
+                player.IsMuted=true;player.Source=null;player.Source=uri;player.Pause();
+            }
+            await System.Threading.Tasks.Task.Delay(8000);
+        }catch(Exception ex) when(ex is InvalidOperationException or System.Runtime.InteropServices.COMException or IOException){
+            Debug.WriteLine(ex);
+        }
+        if(!Pending())return;
+        layer.Opening=false;layer.Failed=true;
+        Status.Text="Preview timed out for "+layer.Clip.Name+". Other tracks will continue.";
+        SyncPreview(true);
     }
 
     // WPF can briefly present the source keyframe during a seek, even after Position changes.
@@ -333,13 +377,13 @@ public partial class Editor
         foreach (var layer in layers.Values.Concat(upcoming.Values))
             if (!layer.Failed){
                 if(layer.Player is {} video){
-                    video.IsMuted=true;video.Pause();
+                    video.IsMuted=true;if(!layer.Opening)video.Pause();
                     if(!layer.Opening){
                         var c=layer.Clip;
                         video.Position=TimeSpan.FromSeconds(layer.Warming?c.Start:Math.Clamp(c.Start+(PreviewTime-c.At)*c.Speed,c.Start,c.End));
                     }
                 }
-                if(layer.AudioPlayer is {} audio){audio.IsMuted=true;audio.Pause();}
+                if(layer.AudioPlayer is {} audio){audio.IsMuted=true;if(!layer.Opening)audio.Pause();}
                 layer.Running=false;
             }
     }
