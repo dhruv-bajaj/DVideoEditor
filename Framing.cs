@@ -49,12 +49,14 @@ public partial class Editor
         return c with{Frame=framed,Box=crop,Portrait=track,CircleCrop=false,FrameShape="Rectangle"};
     }
 
+    bool CanFrame(Clip c)=>c.Kind is "Video" or "Image" && c.Poster!=null && !c.Missing &&
+        !Locked(c) && !c.PositionLocked && !c.LayerHidden && !TrackBy(c.Track).Hidden;
+
     List<int> FrameTargets(int scope){
         var current=Current;
         return Enumerable.Range(0,clips.Count).Where(i=>{
             var c=clips[i];
-            if(c.Kind is not ("Video" or "Image") || c.Poster==null || c.Missing || Locked(c) ||
-               c.PositionLocked || c.LayerHidden || TrackBy(c.Track).Hidden)return false;
+            if(!CanFrame(c))return false;
             return scope switch{0=>i==Index,1=>selection.Contains(i),2=>c.Track==current?.Track,3=>c.Kind=="Video",_=>false};
         }).ToList();
     }

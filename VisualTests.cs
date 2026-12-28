@@ -55,7 +55,10 @@ public partial class Editor
                 CheckCanvasRatio(dir,Assert);
                 CheckBackdropMedia(Assert);
                 await CheckFraming107(dir,Assert);
+                Select(1,.25);
                 Dialog("reframe",CropDialog);
+                CheckFramePresets(Assert);
+                await CheckInspectorFraming(dir,video,Assert);
                 CheckTimeline105(Assert);
                 CheckInlineText(Assert);
                 await CheckEmbedded(dir,Assert);

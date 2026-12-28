@@ -183,7 +183,47 @@
        <Button Content="Resize canvas…" Click="ResizeCopy"/>
        </StackPanel>
        <StackPanel x:Name="ClipControls">
-       <UniformGrid x:Name="VisualActions" Rows="1"><Button Content="Crop" Click="CropSelected"/><Button x:Name="AutoPortrait" Content="Smart 9:16" Click="PortraitClick" Padding="3,6"/></UniformGrid>
+       <StackPanel x:Name="VisualActions" Margin="0,3,0,6" Visibility="Collapsed">
+        <DockPanel>
+         <TextBlock Text="Framing" Style="{StaticResource Section}" Margin="4,3,4,5"/>
+         <TextBlock x:Name="FramingCount" Style="{StaticResource Note}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+        </DockPanel>
+        <UniformGrid x:Name="FramingButtons" Columns="2" Button.Click="FramePresetClick">
+         <UniformGrid.Resources>
+          <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+           <Setter Property="FontSize" Value="12"/>
+           <Setter Property="Padding" Value="1,5"/>
+           <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
+           <Setter Property="AutomationProperties.Name" Value="{Binding Content,RelativeSource={RelativeSource Self}}"/>
+           <Setter Property="ContentTemplate">
+            <Setter.Value>
+             <DataTemplate>
+              <StackPanel>
+               <Path Data="{Binding Tag,RelativeSource={RelativeSource AncestorType=Button}}"
+                     Stroke="{DynamicResource Accent}" StrokeThickness="1.5" StrokeLineJoin="Round"
+                     StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                     HorizontalAlignment="Center" Width="24" Height="18" Margin="0,0,0,2"/>
+               <TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center"/>
+              </StackPanel>
+             </DataTemplate>
+            </Setter.Value>
+           </Setter>
+          </Style>
+         </UniformGrid.Resources>
+         <Button Content="Fill screen" ToolTip="Fill the canvas and crop the edges"
+                 Tag="M2 7V2H8 M16 2H22V7 M22 11V16H16 M8 16H2V11 M7 6H17V12H7Z"/>
+         <Button Content="Fit with blur" ToolTip="Keep the entire shot over a blurred copy"
+                 Tag="M2 3H22V15H2Z M8 3V15 M16 3V15 M5 6V6.2 M5 9V9.2 M5 12V12.2 M19 6V6.2 M19 9V9.2 M19 12V12.2"/>
+         <Button Content="Fit with solid color" ToolTip="Choose a background color and keep the entire shot"
+                 Tag="M2 3H14V15H2Z M6 3V15 M10 3V15 M20 4Q13 14 20 14Q26 14 20 4Z"/>
+         <Button Content="Fit with image" ToolTip="Choose a background image for the selected clips"
+                 Tag="M2 2H22V16H2Z M2 14L8 8L12 12L15 9L22 16 M16 6A1.4 1.4 0 1 1 16 6.1Z"/>
+         <Button x:Name="AutoPortrait" Content="Smart crop" ToolTip="Follow a subject in 9:16. Select one video up to five minutes long."
+                 Tag="M5 6V2H10 M14 2H19V6 M19 12V16H14 M10 16H5V12 M12 5L13.3 7.7L16 9L13.3 10.3L12 13L10.7 10.3L8 9L10.7 7.7Z"/>
+         <Button x:Name="CustomFraming" Content="Custom framing" ToolTip="Open Crop and reframe to adjust zoom, position, background and scope"
+                 Tag="M5 1V13H21 M3 5H17V17 M10 10L20 1"/>
+        </UniformGrid>
+       </StackPanel>
        <TextBlock Text="Clip timing" Style="{StaticResource Section}"/>
        <TextBlock Text="Position • Duration (seconds)" Style="{StaticResource Note}"/>
        <UniformGrid Rows="1"><TextBox x:Name="Place" Margin="3" Padding="4"/><TextBox x:Name="Span" Margin="3" Padding="4"/></UniformGrid>

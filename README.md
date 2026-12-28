@@ -13,7 +13,7 @@ Edit video on a multitrack timeline, record voiceovers, animate subtitles and ex
 
 Both downloads include the .NET desktop runtime, FFmpeg and FFprobe. GitHub’s **Code → Download ZIP** contains the source code. Use the downloads above to run the app.
 
-[Product website](https://dhruv-bajaj.github.io/DVideoEditor/) · [Core features](#core-features) · [Shortcuts](#keyboard-and-mouse-shortcuts) · [System requirements](#system-requirements) · [Release notes](https://github.com/dhruv-bajaj/DVideoEditor/releases)
+[Product website](https://dhruv-bajaj.github.io/DVideoEditor/) · [Core features](#core-features) · [Framing presets](#framing-presets) · [Shortcuts](#keyboard-and-mouse-shortcuts) · [System requirements](#system-requirements) · [Release notes](https://github.com/dhruv-bajaj/DVideoEditor/releases)
 
 ![DVideoEditor editing a layered motion title](docs/editor.png)
 
@@ -46,12 +46,33 @@ Both downloads include the .NET desktop runtime, FFmpeg and FFprobe. GitHub’s 
 - Switch between **Edit** and **Preview** tabs. Choose the outward arrow or press **F10** for a resizable preview window. Drag it to a second display and keep editing on the main screen. Both views share the playhead and audio.
 - Set playback speed to 0.5×, 1×, 1.5× or 2×. Scrub the ruler, step through frames or check the result in full screen.
 
+### Framing presets
+
+Select a video or photo on the timeline and open **Clip** in the right-hand inspector. These presets keep the project canvas size unchanged.
+
+![Clip framing presets in dark mode](docs/framing-dark.png) ![Clip framing presets in light mode](docs/framing-light.png)
+
+| Preset | What it does |
+| --- | --- |
+| **Fill screen** | Fills the frame, cropping the edges when the aspect ratios differ. |
+| **Fit with blur** | Shows the entire shot over a blurred version of the same footage. |
+| **Fit with solid color** | Opens a color picker for the space around the full shot. |
+| **Fit with image** | Opens a file picker and places the background image on a separate timeline layer. |
+| **Smart crop** | Follows the subject in 9:16 using local analysis. Select a single video clip up to five minutes long. |
+| **Custom framing** | Opens **Crop and reframe** to fine-tune the aspect ratio, position, zoom, blur or background. |
+
+The automatic presets center the clip on the canvas and replace its previous placement, rotation and crop. Choose **Custom framing** to adjust a picture-in-picture layer within its existing bounds. Hidden and locked clips are skipped.
+
+**Keep a full 16:9 shot in a 9:16 video.** Click the ratio above the preview and choose **Portrait 9:16 → Fit all media → Resize project**. Select the clip and click **Fit with blur**. Ctrl+click additional clips before applying the preset to frame several shots together.
+
+**Change only the middle of a shot.** In a portrait project, select the shot and click **Fill screen**. Place the playhead at the start and end of the desired section, pressing **S** at each cut. Select only the middle segment and click **Fit with blur**. The surrounding segments stay cropped. Press Ctrl+Z to undo the preset.
+
 ### Canvas, layers and cropping
 
 - Move, resize and rotate objects directly in the preview. Set exact dimensions, position, rotation and opacity in **Layers**. Use aspect locks, alignment guides and safe areas for precise placement.
 - Drag a layer above or below another, bring it to the front, send it to the back, hide it or lock its position. Visual stacking is independent of clip timing and audio.
 - Select a video up to five minutes long and choose **Smart 9:16**. The editor analyzes motion and detail locally, follows the subject and suggests a zoom. Scrub to review the framing. A landscape or square project opens as a separate portrait copy when you save it. For manual control choose **9:16** in Crop, drag to pan and pinch or use Ctrl + wheel to zoom.
-- To keep all of a landscape video in a vertical project, choose **9:16 → Fit all media** when resizing the canvas. Double-click the clip to zoom out to 10%, drag to reposition, and choose a color, blur, image or video background.
+- Double-click a clip to zoom out to 10%, drag to reposition, and choose a color, blur, image or video background.
 - To frame just one section vertically, split at both ends and choose **Crop → 9:16 → Fill** on the middle clip. The output canvas stays the same size. Apply framing to one clip, selected clips, a track or all videos. Image and video backgrounds are independent timeline layers.
 - Use **Free crop and shapes** for a custom rectangle or mask. Set a photo as the background or extend its duration to match the audio.
 - Create a picture-in-picture video with a circular webcam crop. Drop media onto a shape to frame it as a rounded rectangle, heart, star or another silhouette.
@@ -158,7 +179,7 @@ Use PowerShell 7 on Windows x64 with the .NET 10 SDK and Inno Setup 6.7.4. Run t
 ./packaging/Build-Release.ps1
 ```
 
-Use an empty `-OutputFolder` for repeat builds. For focused visual checks, run `./scripts/Test-R9.ps1 -AppFolder out/R10.7 -VisualOnly`. The full suite covers playback, timeline editing, captions, project recovery, update checks and media exports. Release packaging is local and does not automatically upload files. The Windows .NET Framework compiler builds the independent update helper. Official updates also require the publisher’s Windows signing key. See [update publishing](packaging/UPDATES.md).
+Use an empty `-OutputFolder` for repeat builds. For focused visual checks, run `./scripts/Test-R9.ps1 -AppFolder out/R10.8 -VisualOnly`. The full suite covers playback, timeline editing, captions, project recovery, update checks and media exports. Release packaging is local and does not automatically upload files. The Windows .NET Framework compiler builds the independent update helper. Official updates also require the publisher’s Windows signing key. See [update publishing](packaging/UPDATES.md).
 
 ## Source and notices
 

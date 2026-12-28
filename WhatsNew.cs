@@ -13,6 +13,11 @@ public partial class Editor
 
     // Keep release highlights local so they also work offline and in portable builds.
     static (string Title,string Text)[] Highlights(Version version)=>version.ToString() switch{
+        "10.8"=>[
+            ("Frame a shot in one click","Select a photo or video and open Clip on the right. Fill screen crops to the frame. Fit with blur keeps the full shot visible over a blurred background."),
+            ("Change just one section","Press S at both ends of a section. Select the middle segment and choose a preset. Ctrl+click to apply the same framing to several shots."),
+            ("Choose a background or crop","Pick a solid color or image, open Custom framing for precise control, or try Smart crop on one video clip up to five minutes long.")
+        ],
         "10.7"=>[
             ("Resize your project","Click the ratio above the preview to change canvas size. Keep layer placement, fit or fill the new canvas. Resize in place with undo or save a copy."),
             ("Frame just one segment","Split at both ends, select the middle clip and open Crop. Choose 9:16, Fit or Fill and drag to position. Add a color, blur, photo or video behind it."),

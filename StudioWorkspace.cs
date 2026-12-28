@@ -162,7 +162,9 @@ public partial class Editor
                 break;
         }
     }
-    void CropSelected(object sender,RoutedEventArgs e)=>CropDialog();
+    void FramePresetClick(object sender,RoutedEventArgs e){
+        if(e.Source is Button {Content:string preset})ApplyFramePreset(preset);
+    }
     void StudioInspector(Clip? c){
         RefreshCaptionWorkspace();
         static Visibility Show(bool b)=>b?Visibility.Visible:Visibility.Collapsed;
@@ -170,9 +172,17 @@ public partial class Editor
         ClipControls.Visibility=Show(c!=null);
         SourceControls.Visibility=Rate.Visibility=Show(c?.Kind is "Video" or "Audio");
         ClipSound.Visibility=MixButton.Visibility=Show(c!=null && HasSound(c));
-        VisualActions.Visibility=Show(c?.Kind is "Video" or "Image");
-        VisualActions.IsEnabled=c!=null && !Locked(c) && !c.PositionLocked && !TrackBy(c.Track).Hidden;
-        AutoPortrait.Visibility=Show(c?.Kind=="Video" && selection.Count==1);
+        bool visual=c?.Kind is "Video" or "Image";
+        VisualActions.Visibility=Show(visual);
+        if(visual){
+            int eligible=0;
+            foreach(int i in selection)
+                if((uint)i<clips.Count && CanFrame(clips[i]))eligible++;
+            FramingButtons.IsEnabled=eligible>0;
+            FramingCount.Text=eligible==0?"Unavailable":selection.Count>1?$"{eligible} of {selection.Count}":"";
+            AutoPortrait.IsEnabled=selection.Count==1 && CanAnalyze(c!);
+            CustomFraming.IsEnabled=CanFrame(c!);
+        }
         StyleTab.Visibility=Show(c?.Art!=null);
         ClipTab.Content=c==null || c.Kind=="Background"?"Project":"Clip";
         string kind=c?.Kind??"Project";
