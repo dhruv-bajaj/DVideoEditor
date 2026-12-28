@@ -18,7 +18,7 @@ public partial class Editor
         public Clip Clip { get; set; } = clip;
         public FrameworkElement? View;
         public MediaElement? Player;
-        public MediaPlayer? AudioPlayer;
+        public PreviewAudio? AudioPlayer;
         public Canvas? Host;
         public bool Warming,Running;
         public bool Opening, Buffering, Failed, Opened;
@@ -110,7 +110,7 @@ public partial class Editor
                 }else OpenLayer(layer);
             }
             layer.Active = true;
-            if(layer.AudioPlayer is MediaPlayer sound){
+            if(layer.AudioPlayer is PreviewAudio sound){
                 sound.Volume=playing ? AudioMix.Level(c,time,activeClips,TrackSilent) : 0;
                 continue;
             }
@@ -145,12 +145,7 @@ public partial class Editor
     void ReleaseLayer(PreviewLayer layer)
     {
         layer.Active = false;
-        if(layer.AudioPlayer is {} sound){
-            sound.IsMuted=true;
-            sound.Pause();
-            if(IsLoaded)ClosePausedAudio(sound);
-            else sound.Close();
-        }
+        layer.AudioPlayer?.Close();
         if(layer.Player is MediaElement player){
             player.IsMuted=true;
             if(IsLoaded && !layer.Opening && !layer.Failed){
@@ -162,10 +157,9 @@ public partial class Editor
         if (layer.Host != null) Stage.Children.Remove(layer.Host);
     }
 
-    // Closing WPF audio and video in the same teardown can stall the next
-    // MediaOpened callbacks. The old sound is already muted, paused and inactive.
+    // Allow the old video to release after the next player is ready.
     async void RetireVideo(MediaElement player){
-        await WaitForPreviewOpen(1200);
+        await WaitForPreviewOpen(200);
         player.Close();
     }
     async System.Threading.Tasks.Task WaitForPreviewOpen(int delay){
@@ -173,11 +167,6 @@ public partial class Editor
         for(int i=0;i<20 && IsLoaded && layers.Values.Any(l=>l.Opening && !l.Failed);i++)
             await System.Threading.Tasks.Task.Delay(100);
     }
-    async void ClosePausedAudio(MediaPlayer sound){
-        await WaitForPreviewOpen(1700);
-        sound.Close();
-    }
-
     void OpenLayer(PreviewLayer layer)
     {
         var c = layer.Clip;
@@ -189,28 +178,12 @@ public partial class Editor
             return;
         }
         if(c.Kind=="Audio"){
-            // No visual or layout dependency for standalone sound, including voiceovers.
-            var sound=new MediaPlayer{Volume=0,IsMuted=true};
-            layer.AudioPlayer=sound;
             layer.Active=true;
-            layer.Opening=true;
-            sound.MediaOpened+=(_,_)=>{
-                if(!layer.Active || layer.Failed)return;
-                layer.Opened=true;
-                layer.Opening=false;
-                sound.Pause();
-                // Joining a new sound must not reposition all the running decoders.
-                if(!playing || playbackClock.IsRunning)SyncAudio(layer,sound,true);
-            };
-            sound.MediaFailed+=(_,_)=>{
+            layer.AudioPlayer=new PreviewAudio(c.FilePath,error=>{
                 if(!layer.Active)return;
-                layer.Opening=false;
-                layer.Failed=true;
-                Status.Text=$"Cannot preview audio for {c.Name}. Video will continue.";
-                SyncPreview(false);
-            };
-            sound.Open(new Uri(c.FilePath));
-            WatchOpening(layer);
+                layer.Failed=true;layer.Running=false;
+                Status.Text=$"Cannot preview audio for {c.Name}. {error}";
+            });
             return;
         }
         if(c.Graphic)layer.View=Composition.Layout(c,box);
@@ -318,9 +291,7 @@ public partial class Editor
         if(!Pending())return;
         try{
             var uri=new Uri(layer.Clip.FilePath);
-            if(layer.AudioPlayer is {} audio){
-                audio.IsMuted=true;audio.Close();audio.Open(uri);
-            }else if(layer.Player is {} player){
+            if(layer.Player is {} player){
                 player.IsMuted=true;player.Source=null;player.Source=uri;player.Pause();
             }
             await System.Threading.Tasks.Task.Delay(8000);
@@ -388,11 +359,11 @@ public partial class Editor
             }
     }
 
-    void SyncAudio(PreviewLayer layer,MediaPlayer sound,bool seek)
+    void SyncAudio(PreviewLayer layer,PreviewAudio sound,bool seek)
     {
         var c=layer.Clip;
         double expected=Math.Clamp(c.Start+(PreviewTime-c.At)*c.Speed,c.Start,c.End);
-        if(seek || !layer.Running || Math.Abs(sound.Position.TotalSeconds-expected)>.1*c.Speed)
+        if(!layer.Running || (!sound.Starting && Math.Abs(sound.Position.TotalSeconds-expected)>(seek ? .045 : .1)*c.Speed))
             sound.Position=TimeSpan.FromSeconds(expected);
         if(playing && !layer.Running){
             sound.SpeedRatio=c.Speed;
@@ -417,7 +388,7 @@ public partial class Editor
         foreach (var layer in layers.Values)
         {
             if (layer.Failed || layer.Opening) continue;
-            if(layer.AudioPlayer is MediaPlayer sound){
+            if(layer.AudioPlayer is PreviewAudio sound){
                 SyncAudio(layer,sound,seek || start);
                 continue;
             }

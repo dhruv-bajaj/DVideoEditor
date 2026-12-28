@@ -36,7 +36,7 @@ public partial class Editor
             for(int i=0;i<100 && cursor<.6;i++)await Task.Delay(50);
             check(playing && cursor>=.6 && !video.Failed && video.Running && video.Player!.Position.TotalSeconds>.05,
                 "video advances with dropped "+file);
-            check(!audio.Failed && audio.Running && audio.AudioPlayer!.Position.TotalSeconds>.05,
+            check(!audio.Failed && audio.Running && audio.AudioPlayer!.DecodedBytes>0 && audio.AudioPlayer.Position.TotalSeconds>.05,
                 "dropped voice track advances "+file);
             Pause();
             SeekProject(.1);
