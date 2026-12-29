@@ -218,6 +218,7 @@ public partial class Editor
         dragGroup=corner<0 && c.GroupId.HasValue && !Keyboard.Modifiers.HasFlag(ModifierKeys.Alt);
         if(dragGroup && !CanMoveTogether(c)){Status.Text="Show and unlock all grouped layers to move them.";return;}
         moving=c;
+        foreach(var layer in layers.Values)ApplyMediaScale(layer);
         Handles.CaptureMouse();e.Handled=true;
     }
     void MoveBox(object sender,MouseEventArgs e){
@@ -278,6 +279,7 @@ public partial class Editor
         if(moving is not Clip c)return;
         var next=proposal;
         moving=null;proposal=null;guideX=guideY=null;
+        foreach(var layer in layers.Values)ApplyMediaScale(layer);
         Handles.ReleaseMouseCapture();
         if(dragGroup){
             dragGroup=false;

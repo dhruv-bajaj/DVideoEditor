@@ -13,6 +13,11 @@ public partial class Editor
 
     // Keep release highlights local so they also work offline and in portable builds.
     static (string Title,string Text)[] Highlights(Version version)=>version.ToString() switch{
+        "11.1"=>[
+            ("Edit with lighter media","Right-click a video in Media or on the timeline to create a proxy. Exports still use your originals. Imported clips now stay in compact cards."),
+            ("Choose preview quality","Use Auto, Full, Half or Quarter above the canvas. Pause to inspect a full-quality frame. Watch the frame rate in the status bar."),
+            ("Reuse rendered sections","Open Performance to choose a decoder, render selected clips or change storage limits. Green sections on the ruler are ready for playback.")
+        ],
         "11.0"=>[
             ("Mark moments as you watch","Press B for a timeline marker or Shift+B for a marker that follows a clip. Use Markers to find notes, complete tasks and copy chapters."),
             ("Edit several clips together","Group with Ctrl+G or link timing with Ctrl+J. Right-click to copy attributes, freeze a frame or reverse a shot. Use the track menu to duplicate a track."),

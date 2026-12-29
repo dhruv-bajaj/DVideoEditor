@@ -35,6 +35,7 @@ public partial class Editor
             var video=await Engine.Probe(FileAt("camera.mp4"));
             var gif=await Engine.Probe(FileAt("motion.gif"));
             if(r9){
+                await CheckPipeline111(dir,video,Assert);
                 var design=DesignProject(designs[1]);
                 var previousName=projectName;
                 projectName=design.Name;
@@ -52,6 +53,10 @@ public partial class Editor
                 Assert(CheckExportDialog106(),"export ranges, storage and preferences");
                 await HardwareExport.CheckAsync(dir,Assert);
                 await Engine.CheckRender106(dir,video,Assert);
+                await CheckGpu111(dir,Assert);
+                await CheckProxy111(dir,Assert);
+                await CheckRenderCache111(dir,Assert);
+                Dialog("performance",()=>ShowPerformance(this,new()));
                 CheckCanvasRatio(dir,Assert);
                 CheckBackdropMedia(Assert);
                 await CheckFraming107(dir,Assert);

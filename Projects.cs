@@ -251,6 +251,7 @@ public partial class Editor
         };
     }
     void ProjectChanged(){
+        if(performanceReady)RenderCacheChanged();
         ProjectName.Text=projectName; Title=projectName+" — DVideoEditor R"+InstalledRelease;
         if(!initializedProjects)return;
         dirty=true;

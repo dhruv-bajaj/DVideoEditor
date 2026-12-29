@@ -132,6 +132,7 @@ public partial class Editor
         if(!one)Add("Duplicate selection","Ctrl+D",DuplicateSelection,edit);
         if(one && c.Kind!="Background")Add("Copy attributes","Ctrl+Shift+C",CopyAttributes);
         if(copiedAttributes!=null)Add("Paste attributes…","Ctrl+Shift+V",PasteAttributes,edit);
+        ProxyMenu(menu,group);
         if(!one && c.Kind is "Video" or "Image")Add("Crop and reframe…","",CropDialog,!Locked(c) && !c.PositionLocked);
         if(!one && TextSelection){
             Add("Animate text…","",()=>MotionClick(this,e),edit);

@@ -39,6 +39,7 @@ public partial class Editor
         Status.Text=status;
     }
     void ApplyProject(List<Clip> media,List<Clip> timeline,List<TrackInfo>? savedTracks=null,EditMarker[]? savedMarkers=null){
+        if(performanceReady){StopProxies();ResetSection();}
         timelineMarkers=savedMarkers??[];
         copied=[];
         undoHistory.Clear();
@@ -51,6 +52,7 @@ public partial class Editor
             savedTracks?.ToArray()??[new(0,"Main video")],first<0?[]:[first]);
         Zoom.Value=0;
         Rail.ScrollToLeftEnd();
+        if(performanceReady){RenderCacheChanged();QueueAutoProxies();}
     }
     void RestoreEditor(Clip[] media,Clip[] sequence,int index,double time,TrackInfo[] savedTracks,int[] selected){
         restoring=true;

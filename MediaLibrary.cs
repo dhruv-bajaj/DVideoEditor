@@ -55,6 +55,11 @@ public partial class Editor
         Item("Rename in library",RenameMedia);
         Item("Relink file…",Relink);
         Item("Remove from project",DeleteMedia);
+        int baseItems=menu.Items.Count;
+        menu.Opened+=(_,_)=>{
+            while(menu.Items.Count>baseItems)menu.Items.RemoveAt(baseItems);
+            ProxyMenu(menu,Library.SelectedItems.Cast<Clip>());
+        };
         Library.ContextMenu=menu;
         Library.PreviewDragOver+=(_,e)=>{if(e.Data.GetDataPresent(DataFormats.FileDrop)){e.Effects=DragDropEffects.Copy;e.Handled=true;}};
     }
@@ -157,6 +162,7 @@ public partial class Editor
             Library.SelectedItem=batch[0];
             Select(first);
             if(stacked>0)Rail.ScrollToBottom();
+            if(!testing && Perf.UseProxies)QueueProxyFiles(batch,false);
             ProjectChanged();
         }
         Status.Text=$"Imported {batch.Count} of {paths.Length}"+(cancel.IsCancellationRequested?" • Canceled":"");
@@ -229,6 +235,7 @@ public partial class Editor
         if(assets.Any(c=>c.Id!=old.Id && c.FilePath.Equals(found.FilePath,StringComparison.OrdinalIgnoreCase)))
             throw new IOException("This file is already linked to another library item.");
         ChangeAsset(old,found with {Id=old.Id,DisplayName=old.DisplayName});
+        if(!testing && Perf.UseProxies)QueueProxyFiles([found],false);
         Status.Text="Relinked "+found.Name;
     }
     // Detached audio and the original video share a library ID, but have distinct timeline roles.
@@ -261,6 +268,8 @@ public partial class Editor
         Remember();
         Select(-1);
         assets.Remove(c);
+        CancelProxies([c]);
+        readyProxies.Remove(c.FilePath);
         for(int i=clips.Count-1;i>=0;i--)if(clips[i].Id==c.Id)clips.RemoveAt(i);
         RefreshMedia();
         Select(clips.Count>0?0:-1);
@@ -272,13 +281,16 @@ public partial class Editor
         var w=new Window{Owner=this,Title=c.Name+" • "+c.Label,Width=680,Height=420,Background=Brushes.Black,WindowStartupLocation=WindowStartupLocation.CenterOwner};
         if(c.Kind=="Image")w.Content=new Image{Source=PreviewStill(c)};
         else{
-            var m=new MediaElement{Source=new Uri(c.FilePath),LoadedBehavior=MediaState.Play};
+            var m=new MediaElement{Source=new Uri(PreviewSource(c)),LoadedBehavior=MediaState.Play};
             var content=new Grid();
             content.Children.Add(m);
             if(c.Kind=="Audio")content.Children.Add(new TextBlock{Text="♫   "+c.Name,Foreground=Brushes.White,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center});
             w.Content=content;
             m.MediaEnded+=(_,_)=>w.Close();
-            m.MediaFailed+=(_,_)=>{Status.Text="Preview unavailable";w.Close();};
+            m.MediaFailed+=(_,_)=>{
+                if(m.Source!=null && RejectProxy(c,m.Source.LocalPath)){m.Source=new Uri(c.FilePath);return;}
+                Status.Text="Preview unavailable";w.Close();
+            };
         }
         w.ShowDialog();
     }

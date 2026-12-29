@@ -46,6 +46,14 @@ Both downloads include the .NET desktop runtime, FFmpeg and FFprobe. GitHub’s 
 - Switch between **Edit** and **Preview** tabs. Choose the outward arrow or press **F10** for a resizable preview window. Drag it to a second display and keep editing on the main screen. Both views share the playhead and audio.
 - Set playback speed to 0.5×, 1×, 1.5× or 2×. Scrub the ruler, step through frames or check the result in full screen.
 
+### Preview performance
+
+- Choose **Auto**, **Full**, **Half** or **Quarter** above the canvas. Auto adjusts resolution as playback speed changes. By default, pausing restores a full-quality frame from the original.
+- Open **File → Performance** or click the performance status. Choose a hardware decoder or CPU, monitor preview FPS and dropped frames, and set memory and disk limits. If a driver has trouble, try **Use Windows compatibility player**.
+- Videos above 1080p qualify for automatic 720p proxies by default. Right-click a video in Media or on the timeline to create, rebuild or cancel a proxy. Select 360p, 540p, 720p or 1080p in Performance. Keep original files available for audio and export.
+- Complex sections render while idle. Select clips and choose **Render selected range** to prioritize their time span. Red marks pending sections, amber means rendering and green means ready. Full playback skips rendered sections. Turn off **Use available proxies** as well to inspect original video throughout playback.
+- Change the cache folder or clear rendered sections and proxies independently. These are local preview files. Project saves and exports keep using original media.
+
 ### Markers and chapters
 
 - Press **B** during playback to mark a fixed time. **Shift+B** marks a moment in the selected clip under the playhead. A clip marker follows the source when you move, split or retime the clip. Trimming hides out-of-range markers until you extend the clip again.
@@ -210,7 +218,7 @@ Use PowerShell 7 on Windows x64 with the .NET 10 SDK and Inno Setup 6.7.4. Run t
 ./packaging/Build-Release.ps1
 ```
 
-Use an empty `-OutputFolder` for repeat builds. For focused visual checks, run `./scripts/Test-R9.ps1 -AppFolder out/R11 -VisualOnly`. The full suite covers playback, timeline editing, captions, project recovery, update checks and media exports. Release packaging is local and does not automatically upload files. The Windows .NET Framework compiler builds the independent update helper. Official updates also require the publisher’s Windows signing key. See [update publishing](packaging/UPDATES.md).
+Use an empty `-OutputFolder` for repeat builds. For focused visual checks, run `./scripts/Test-R9.ps1 -AppFolder out/R11.1 -VisualOnly`. The full suite covers playback, timeline editing, captions, project recovery, update checks and media exports. Release packaging is local and does not automatically upload files. The Windows .NET Framework compiler builds the independent update helper. Official updates also require the publisher’s Windows signing key. See [update publishing](packaging/UPDATES.md).
 
 ## Source and notices
 

@@ -138,6 +138,7 @@ public partial class Editor : Window
         SetupTitles();
         SetupComposition();
         SetupGestures();
+        SetupPerformance();
         SetupPlayback();
         SetupTimeline();
         SetupLibrary();

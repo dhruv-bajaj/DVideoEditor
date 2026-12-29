@@ -30,7 +30,29 @@ public partial class Editor
     bool CanTransition(int left)=>left>=0 && left<clips.Count && clips[left].Kind is "Video" or "Image" && !Locked(clips[left]) &&
         Neighbour(clips[left]) is Clip right && !Locked(right);
     readonly Dictionary<int,PreviewLayer> upcoming=new();
-    readonly record struct FirstFrameKey(string Path,DateTime Stamp,double Start);
+    readonly record struct FirstFrameKey(string Path,DateTime Stamp,double Start,int Edge=1280);
+    readonly LinkedList<FirstFrameKey> frameOrder=new();
+    readonly Dictionary<FirstFrameKey,LinkedListNode<FirstFrameKey>> frameNodes=new();
+    long pictureBytes,frameGeneration;
+    void ClearVideoFrames(){
+        frameOrder.Clear();frameNodes.Clear();firstPictures.Clear();pictureBytes=0;frameGeneration++;
+    }
+    static long SampleBytesUsed(ImageSource frame)=>frame is System.Windows.Media.Imaging.BitmapSource bmp?
+        (long)bmp.PixelWidth*bmp.PixelHeight*Math.Max(4,(bmp.Format.BitsPerPixel+7)/8):0;
+    bool FindPicture(FirstFrameKey key,out ImageSource? picture){
+        if(!firstPictures.TryGetValue(key,out picture))return false;
+        var node=frameNodes[key];frameOrder.Remove(node);frameOrder.AddFirst(node);return true;
+    }
+    void RememberPicture(FirstFrameKey key,ImageSource picture){
+        if(FindPicture(key,out _))return;
+        long size=SampleBytesUsed(picture),budget=(long)Perf.RamMB*1024*1024;
+        if(size==0 || size>budget)return;
+        while(frameOrder.Last is {} last && (size+pictureBytes>budget || frameOrder.Count>=8192)){
+            pictureBytes-=SampleBytesUsed(firstPictures[last.Value]);
+            firstPictures.Remove(last.Value);frameNodes.Remove(last.Value);frameOrder.RemoveLast();
+        }
+        frameNodes[key]=frameOrder.AddFirst(key);firstPictures[key]=picture;pictureBytes+=size;
+    }
     readonly Dictionary<FirstFrameKey,ImageSource> firstPictures=new();
     readonly Dictionary<FirstFrameKey,Task<ImageSource>> decoding=new();
     readonly SemaphoreSlim decoderSlots=new(2,2);
@@ -118,6 +140,8 @@ public partial class Editor
                 upcoming[track]=next;
             }
             if(next.Failed || next.Host==null)continue;
+            ApplyMediaScale(next);
+            RefreshVideoImage(next,right.At);
             Panel.SetZIndex(next.Host,Panel.GetZIndex(layer.Host)+1);
             ResetHost(next.Host);
             if(next.Player is MediaElement player && !next.Opening){
@@ -134,33 +158,26 @@ public partial class Editor
     async Task<ImageSource> SampleFrame(FirstFrameKey key){
         var token=waveStop.Token;
         await decoderSlots.WaitAsync(token);
-        string temp=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".png");
-        try{
-            await Engine.Execute("ffmpeg",token,"-v","error","-ss",Sec(key.Start),"-i",key.Path,
-                "-map","0:V:0","-frames:v","1","-vf","scale=1280:1280:force_original_aspect_ratio=decrease",temp);
-            return await Task.Run(()=>StillCache.Decode(temp),token);
-        }finally{
-            decoderSlots.Release();
-            try{File.Delete(temp);}catch(IOException){}
-        }
+        try{return await DecodePreviewStill(key.Path,key.Start,key.Edge,token);}
+        finally{decoderSlots.Release();}
     }
     async void SetPicture(Image image,Clip c,Action position){
         if(c.Start==0)image.Source=c.Poster;
         image.Source=await PictureAtStart(c);
         position();
     }
-    async System.Threading.Tasks.Task<ImageSource?> PictureAtStart(Clip c){
+    async System.Threading.Tasks.Task<ImageSource?> PictureAtStart(Clip c,int edge=1280){
         if(c.Kind=="Image")return PreviewStill(c);
         if(c.Missing || !File.Exists(c.FilePath))return null;
         try{
-            var key=new FirstFrameKey(c.FilePath,File.GetLastWriteTimeUtc(c.FilePath),c.Start);
-            if(!firstPictures.TryGetValue(key,out var frame)){
+            var key=new FirstFrameKey(c.FilePath,File.GetLastWriteTimeUtc(c.FilePath),c.Start,edge);
+            long generation=frameGeneration;
+            if(!FindPicture(key,out var frame)){
                 // Copies with different transforms or colors share the same source frame.
                 if(!decoding.TryGetValue(key,out var pending))decoding[key]=pending=SampleFrame(key);
                 try{frame=await pending;}
                 finally{decoding.Remove(key);}
-                if(firstPictures.Count>=6 && !firstPictures.ContainsKey(key))firstPictures.Remove(firstPictures.Keys.First());
-                firstPictures[key]=frame;
+                if(generation==frameGeneration)RememberPicture(key,frame);
             }
             return frame;
         }catch(Exception){return c.Start>0?null:c.Poster;}

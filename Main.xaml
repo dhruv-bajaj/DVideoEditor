@@ -24,6 +24,7 @@
  <Border DockPanel.Dock="Bottom" Padding="14,3" Background="{DynamicResource Base}">
   <DockPanel>
    <Button x:Name="UpdatesButton" DockPanel.Dock="Right" Click="CheckForUpdates" Content="Check for updates" Visibility="Collapsed" ToolTip="Check GitHub for a new DVideoEditor release" FontSize="12" Margin="8,0,0,0" Padding="7,2" Foreground="{DynamicResource Accent}" Background="Transparent" IsEnabled="{Binding IsEnabled,ElementName=Workspace}"/>
+   <Button x:Name="PerformanceStatus" DockPanel.Dock="Right" Click="ShowPerformance" ToolTip="Preview performance and storage" Padding="6,1" Margin="2,0" FontSize="12" Style="{StaticResource Quiet}" IsEnabled="{Binding IsEnabled,ElementName=Workspace}"/>
    <TextBlock x:Name="Status" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" Text="Ready" TextTrimming="CharacterEllipsis"/>
   </DockPanel>
  </Border>
@@ -42,6 +43,7 @@
       <MenuItem Header="Rename…" Click="Rename"/><MenuItem Header="Resize canvas…" Click="ResizeCopy"/>
       <MenuItem Header="Background color…" Click="BackgroundClick"/>
       <Separator/><MenuItem Header="Import media…" Click="Import"/><MenuItem Header="Export…" Click="Export"/>
+      <MenuItem Header="Performance…" Click="ShowPerformance"/>
       <MenuItem Header="Export current frame…" Click="ExportCurrentFrame"/>
      </ContextMenu></Button.ContextMenu>
     </Button>
@@ -93,7 +95,7 @@
       <UniformGrid DockPanel.Dock="Bottom" Rows="1" Margin="0,6,0,0"><Button Content="Add clip" Click="AddMedia"/><Button Content="Relink" Click="Relink"/></UniformGrid>
       <ListBox x:Name="Library" MouseDoubleClick="AddAgain" Background="Transparent" Foreground="{DynamicResource Ink}" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
        <ListBox.Style><Style TargetType="ListBox">
-        <Setter Property="ItemsPanel"><Setter.Value><ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate></Setter.Value></Setter>
+        <Setter Property="ItemsPanel"><Setter.Value><ItemsPanelTemplate><UniformGrid Columns="2" VerticalAlignment="Top"/></ItemsPanelTemplate></Setter.Value></Setter>
         <Style.Triggers><DataTrigger Binding="{Binding ThumbnailVisibility,RelativeSource={RelativeSource AncestorType=Window}}" Value="Collapsed">
          <Setter Property="ItemsPanel"><Setter.Value><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></Setter.Value></Setter>
         </DataTrigger></Style.Triggers>
@@ -110,7 +112,7 @@
        </Style></ListBox.ItemContainerStyle>
        <ListBox.ItemTemplate><DataTemplate>
         <StackPanel>
-         <Border Background="#101C24" CornerRadius="4" Height="65" Visibility="{Binding ThumbnailVisibility,RelativeSource={RelativeSource AncestorType=Window}}"><Image Source="{Binding Poster}" Stretch="UniformToFill"/></Border>
+         <Border Background="#101C24" CornerRadius="4" Height="65" Visibility="{Binding ThumbnailVisibility,RelativeSource={RelativeSource AncestorType=Window}}"><Image Source="{Binding Poster}" Stretch="Uniform"/></Border>
          <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" Margin="1,4,0,1" FontWeight="SemiBold"/>
          <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Muted}" FontSize="11"/>
         </StackPanel>
@@ -126,6 +128,7 @@
       <Button Content="Preview" x:Name="CleanView" Padding="5,4" Margin="2" Click="SwitchPreviewTab" Style="{StaticResource Quiet}" ToolTip="Preview without editing handles"/>
       <Button AutomationProperties.Name="Properties panel" DockPanel.Dock="Right" Click="ToggleInspectorPane" Style="{StaticResource Quiet}" Padding="4" Margin="2" ToolTip="Show or hide properties"><ui:StudioIcon Symbol="Inspector" Width="18" Height="18" Margin="0"/></Button>
       <Button x:Name="PopPreview" DockPanel.Dock="Right" Content="PopOut" ContentTemplate="{StaticResource TransportIcon}" Style="{StaticResource Quiet}" Padding="4" Margin="2" Click="TogglePreview" AutomationProperties.Name="Toggle preview window" ToolTip="Pop out or close preview (F10)"/>
+      <ComboBox x:Name="QualityPick" DockPanel.Dock="Right" Width="93" Margin="2" VerticalContentAlignment="Center" ToolTip="Preview quality · original media is used for export" AutomationProperties.Name="Preview quality"/>
       <ComboBox x:Name="CanvasScale" DockPanel.Dock="Right" VerticalContentAlignment="Center" Width="73" Margin="3" ToolTip="Canvas zoom"/>
       <Button x:Name="CanvasRatio" Click="ResizeCopy" Padding="6,4" Margin="2" ToolTip="Change canvas aspect ratio" Content="16:9">
        <Button.ContentTemplate>

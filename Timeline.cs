@@ -254,6 +254,7 @@ public partial class Editor
             Put(new Border{Width=1,Height=n%5==0?13:6,Background=marks},x,top+(n%5==0?16:23));
             if(n%5==0)Put(new TextBlock{Text=n*step>=60?Clock(n*step):$"{n*step:0.###}s",Foreground=numbers,FontSize=11},x+3,top+9);
         }
+        DrawCacheBar(left,right,top);
         PaintMarkers(rows,left,right,top);
         head.Height=Math.Max(1,Lane.Height-top-9);
         Put(head,0,top+9);Put(cap,0,top);
